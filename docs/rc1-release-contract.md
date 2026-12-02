@@ -3,6 +3,17 @@
 This file names configuration and release steps. It does not contain live secrets.
 Private Beta remains NO-GO. This contract does not claim production readiness.
 
+## Verified local results (Phase 5B.3)
+
+Recorded on worktree `C:\Users\LL\agenticaso-rc1`, branch `integration/rc1-security-upgrade`, checkpoint HEAD `af8e6d350b820c72836b267a4eacbd9ccffe2238`. This phase did not start PostgreSQL, did not contact production/Neon/Vercel, and did not commit.
+
+- Targeted lockfile-only remediation: `cross-spawn` `7.0.6` → `7.1.0`, `ws` `8.21.3` → `8.23.0`. `package.json` dependency declarations are unchanged. No overrides. No Prisma, MCP SDK, Google GenAI, Next.js, React, Clerk, or Paddle upgrade.
+- Fresh `npm audit --omit=dev --json`: 0 critical, 4 high, 0 moderate. The four highs are the Prisma 6.19.3 CLI/`@prisma/config` chain. `ws` and `cross-spawn` are absent from this report.
+- Fresh `npm audit --json`: 0 critical, 4 high, 7 moderate. The seven moderates are the `typescript-eslint` / `minimatch` dev chain.
+- Custom migration checksum guards now accept the verified LF and CRLF representations of the same approved SQL. Applied migration files were not edited. `core.autocrlf` and `.gitattributes` were not changed.
+- Isolated PostgreSQL 18.6 on `127.0.0.1:55432` was started for Phase 5B.4 only. Installed Prisma 6.19.3 schema-engine `c2990dca591cba766e3b7ef5d9e8a84796e47ab7` reported 24 migrations and “Database schema is up to date” for both the Windows CRLF working-tree inventory and a temporary LF Git-blob inventory outside the repository. Live-database vs schema diffs reported no difference. Stored `_prisma_migrations.checksum` values remained the 24 CRLF hashes. No migrate deploy, no shadow database, no row mutation.
+- Offline `npm test`: 579/579 across 57 named files. Exported HTTP route-handler tests: 6/6. MCP, durable rate-limit, Gemini mocked provider, provider timeout/retry, budget, and checksum portability extras: 67/67. Production build passed. GitHub CI and browser staging acceptance remain pending. Website-slot recovery remains a product-owner decision.
+
 ## Verified local results (Phase 5A.3 and 5B)
 
 Recorded on worktree `C:\Users\LL\agenticaso-rc1`, branch `integration/rc1-security-upgrade`, parent `ebffc05c7a4c14093195a9fccd32ed36f4e4717b`.
@@ -60,7 +71,7 @@ Automatic monitoring is not active until an operator configures it.
 
 ## Technical report persistence
 
-Migration 24, `20261201120000_technical_report_persistence`, is written and was applied on the isolated verification database only. It has not been applied to production or Neon. SHA-256 of the applied SQL is `078ba6ce78ac63ba8c7a45187ab7f9977fafba3bedf25105b2725a1a17a1b650`. File size is 4634 bytes. Do not edit it. Do not create migration 25.
+Migration 24, `20261201120000_technical_report_persistence`, is written and was applied on the isolated verification database only. It has not been applied to production or Neon. Approved SHA-256 values are CRLF `078ba6ce78ac63ba8c7a45187ab7f9977fafba3bedf25105b2725a1a17a1b650` (4634 bytes, Windows working tree) and LF `5b73b630bbffc409d4aa814a5c822edb3132029310a2f816bee51dd70bf30db5` (4516 bytes, git blob). Do not edit it. Do not create migration 25.
 
 It adds `TechnicalReport`, owned by both `Workspace` and `Website` through a composite website foreign key. Deleting a website or workspace deletes its technical reports. The idempotency key is unique inside the workspace. Completed rows require each score to be non-null and between 0 and 100, JSON findings and issues arrays, an evidence object, and a non-empty verdict and scan scope. Pending rows keep an execution fence and lease. Completed and failed rows clear both. Pending and failed rows cannot carry scan results.
 
@@ -80,7 +91,7 @@ Launch base directories: 17. RC1 adds seven additive migrations and does not rew
 6. `20261130153000_visibility_durable_settlement`
 7. `20261201120000_technical_report_persistence`
 
-Migration 23 SHA-256 remains `87c99739219335e8b01ef6c6e8a71d53e377989ba5022de1ddf86a4d08215c70`.
+Migration 23 approved SHA-256 values remain CRLF `87c99739219335e8b01ef6c6e8a71d53e377989ba5022de1ddf86a4d08215c70` and LF `d3edf271a0070f30f77ee7e7c1e2caed344c7fb9cc22aabcd2e4d04e2d999ebd`. All 24 committed migration blobs are LF; the Windows working tree is the CRLF representation of those blobs. Custom verification accepts only those two hashes per directory. It does not accept arbitrary stored checksums and does not derive the trusted hash from the file under test.
 
 The catalog safety gate maps PostgreSQL `pg_get_constraintdef` rewrites (`BETWEEN` as `>=`/`<=`, `IN` as `= ANY (ARRAY[...])`, jsonpath spacing, `::jsonpath`) back to the source predicates. That comparison does not weaken CHECK text. Prisma 6.19.3 sends each migration file as one simple query. Migration files contain no `BEGIN`/`COMMIT`. A failed apply leaves `_prisma_migrations` without a finished row for that directory. Roll forward after a finished row. Do not resolve a failed migration as rolled back without restoring from backup.
 
@@ -95,27 +106,39 @@ These are existing product limitations. Entitlement numbers and billing settleme
 
 ## Dependency advisories
 
-`npm audit --omit=dev` findings below are pending explicit risk acceptance or remediation. This record is not an owner acceptance. Dependency versions are unchanged. Prisma 7 is not approved. No dependency override is approved. Do not run `npm audit fix --force`.
+Prisma 6.19.3 is unchanged. Prisma 7 is not approved. No dependency override is approved. Do not run `npm audit fix --force`. Remaining findings below are recorded, not accepted.
 
-Recorded Prisma CLI path (four high findings named for owner decision):
+Phase 5B.3 compatible lockfile patches, confirmed by `npm ci` plus `npm ls` / `npm explain`:
 
-- `deepmerge-ts` 7.1.5, GHSA-ggr8-5vv4-36mx / CVE-2026-40345, stack exhaustion on recursive object graphs. Path: `@prisma/client` → `prisma@6.19.3` → `@prisma/config@6.19.3` → `deepmerge-ts@7.1.5`. Exposure: Prisma CLI and config merge, not application JSON parsers. npm remediation: Prisma 7.10.1 (semver major). Release impact: blocked without an approved Prisma 7 migration.
-- `effect` 3.21.0, GHSA-7589-6fvf-x4pw / CVE-2026-121707, ReDoS in `Schema.TemplateLiteral`. Same Prisma config path. npm remediation: Prisma 7.10.1. Direct `effect@3.22.1` is not reachable without changing Prisma.
-- `@prisma/config` 6.19.3, high through the two advisories above. Range `>=6.13.0-dev.1`. Path: `prisma@6.19.3`.
-- `prisma` 6.19.3, high through `@prisma/config`. npm fixAvailable `prisma@7.10.1`.
+- `ws` `8.23.0` via `@google/genai@2.16.0`. GHSA-37g9-w4hg-h9qr is absent from the fresh production and full audits.
+- `cross-spawn` `7.1.0` via `@modelcontextprotocol/sdk@1.32.2` and `eslint@9.39.5` (deduped). GHSA-ghv9-86vm-4v8m is absent from the fresh production and full audits.
 
-Additional `npm audit --omit=dev` findings on this tree, also pending:
+Fresh `npm audit --omit=dev --json`: 0 critical, 4 high, total 4. Fresh `npm audit --json`: 0 critical, 4 high, 7 moderate, total 11.
 
-- `ws` 8.21.3, high, GHSA-37g9-w4hg-h9qr / CVE-2026-140009, unbounded automatic pong buffering. Path: `@google/genai@2.16.0` → `ws`. Exposure: Gemini SDK websocket peers. Patched `ws@8.23.0` is available; not applied.
-- `cross-spawn` 7.0.6, critical, GHSA-ghv9-86vm-4v8m / CVE-2026-137199, Windows command injection when spawning batch files. Path: `@modelcontextprotocol/sdk@1.32.2` → `cross-spawn`. Exposure: MCP SDK process spawn on Windows. Patched `cross-spawn@7.1.0` is available; not applied.
+Remaining production highs, Prisma CLI/build/migration exposure only:
 
-Status: PENDING EXPLICIT RISK ACCEPTANCE OR REMEDIATION.
+- `deepmerge-ts` 7.1.5, GHSA-ggr8-5vv4-36mx / CVE-2026-40345, stack exhaustion on recursive object graphs. Path: `prisma@6.19.3` → `@prisma/config@6.19.3` → `deepmerge-ts@7.1.5`. Not an application JSON parser.
+- `effect` 3.21.0, GHSA-7589-6fvf-x4pw / CVE-2026-121707, ReDoS in `Schema.TemplateLiteral`. Same Prisma config path.
+- `@prisma/config` 6.19.3, high through the two advisories above. Range `>=6.13.0-dev.1`.
+- `prisma` 6.19.3, high through `@prisma/config`. npm `fixAvailable` is `prisma@7.10.1` (semver major).
+
+Prisma 7.10.1 is not a complete remediation according to current registry metadata: `@prisma/config@7.10.1` pins `deepmerge-ts@8.0.2` (outside GHSA-ggr8 `<8.0.0`) and `effect@3.20.0` (still inside GHSA-7589 `<=3.22.0`). The first patched `effect` on the 3.x line is `3.22.1`. Reaching that still requires a Prisma major-version migration or an override, neither of which is approved.
+
+Additional full-audit (dev) findings, not in `--omit=dev`:
+
+- `minimatch` 7.0.0–11.0.7 through `@typescript-eslint/typescript-estree`, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, plus the wrapping `typescript-eslint` packages. ESLint/dev only.
+
+Next.js `16.4.6` still vendors unversioned `next/dist/compiled/cross-spawn` and `next/dist/compiled/ws`. Those copies are outside the npm advisory graph and were not changed.
+
+Status: compatible `ws` and `cross-spawn` patches applied. Remaining Prisma CLI highs and the ESLint/dev moderates are recorded, not accepted. Private Beta remains NO-GO.
 
 ## CI database target
 
 GitHub Actions application tests use `RC1_CI_DATABASE_URL` only when `CI=true` and `GITHUB_ACTIONS=true`. The local guard remains `127.0.0.1:55432`, database `agenticaso_rc1_verification`, role `agenticaso_test_admin`. The CI URL is `127.0.0.1:5432`, database `agenticaso_ci`, role `ci`. Bootstrap credentials stay in the workflow step that creates the role and applies migrations. Application tests do not receive that URL.
 
-The disposable PostgreSQL 18 service applies the full 24-file history, including migration 24. Catalog verification runs after grant. PostgreSQL suites run sequentially. The technical report suite runs with `RC1_RUN_TECHNICAL_REPORT_POSTGRES=1`. Mocked providers and empty email keys remain enforced. The Next.js route test loader refuses `NODE_ENV=production` and `VERCEL_ENV=production`.
+The disposable PostgreSQL 18 service applies the full 24-file history, including migration 24. Catalog verification runs after grant. PostgreSQL suites run sequentially. The technical report suite runs with `RC1_RUN_TECHNICAL_REPORT_POSTGRES=1`. Mocked providers and empty email keys remain enforced. The Next.js route test loader refuses `NODE_ENV=production` and `VERCEL_ENV=production`. Custom CI checksum comparison accepts the approved LF or CRLF stored hash for each of the 24 names.
+
+Installed Prisma 6.19.3 schema-engine commit `c2990dca591cba766e3b7ef5d9e8a84796e47ab7` includes `script_matches_checksum`: it hashes the script as read, then also hashes CRLF→LF and LF→CRLF. Phase 5B.4 proved that against the existing isolated database: CRLF inventory and LF blob inventory both reported 24 applied migrations and no pending work. `--from-migrations` diffs require a shadow database URL and were not used. Live `--from-url` vs schema diffs reported no difference. Stored checksums were unchanged.
 
 ## Staging acceptance
 
