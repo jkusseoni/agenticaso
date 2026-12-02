@@ -1,3 +1,4 @@
+import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { getPrisma, isDatabaseConfigured, assertDb } from "@/lib/db";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
 import {
@@ -51,6 +52,8 @@ export async function GET() {
  */
 export async function POST(req) {
   try {
+    const rejected = await rejectUntrustedSessionMutation(req);
+    if (rejected) return rejected;
     if (!isMcpEnabled()) {
       return Response.json({ error: "Not found." }, { status: 404 });
     }

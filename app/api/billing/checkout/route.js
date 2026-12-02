@@ -1,3 +1,4 @@
+import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { cookies } from "next/headers";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
 import { PLAN_IDS, formatPlanPriceLabel, PRICING } from "@/lib/billing";
@@ -19,6 +20,8 @@ export const runtime = "nodejs";
  */
 export async function POST(req) {
   try {
+    const rejected = await rejectUntrustedSessionMutation(req);
+    if (rejected) return rejected;
     const gate = await requireClerkUser({ withBilling: true });
     if (!gate.ok) return gate.response;
 

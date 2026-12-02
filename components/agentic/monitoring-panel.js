@@ -27,7 +27,7 @@ export function MonitoringStatusCard({
         <div style={eyebrow()}>AI Monitoring</div>
         <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, marginBottom: 8 }}>Not configured</div>
         <div style={{ fontSize: 14, color: C.muted, marginBottom: 12, lineHeight: 1.45 }}>
-          Enable weekly monitoring to track AI visibility changes automatically.
+          Save a weekly or monthly schedule for this site. This page does not start the global scheduler. Use Run Now for a check you can retry with the same attempt.
         </div>
         <button type="button" onClick={onEnable} disabled={busy} style={btn()}>
           Enable weekly monitoring
@@ -52,22 +52,38 @@ export function MonitoringStatusCard({
       <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>
         Last checked: {formatDate(monitoring.lastRunAt)}
       </div>
-      <div style={{ fontSize: 13, color: C.muted, marginBottom: 12 }}>
-        Next check: {formatDate(monitoring.nextRunAt)}
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 4 }}>
+        Stored next time: {formatDate(monitoring.nextRunAt)}
       </div>
-      {monitoring.lastStatus && (
+      <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 8, lineHeight: 1.45 }}>
+        Automatic delivery runs only when the server scheduler is configured. Run Now is the check this dashboard starts.
+      </div>
+      {monitoring.summary?.billing ? (
+        <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 8 }}>
+          Usage status: {monitoring.summary.billing}
+        </div>
+      ) : null}
+      {monitoring.attempt?.identified === true && monitoring.attempt.isCurrent === false ? (
+        <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 12, lineHeight: 1.45 }}>
+          This pending Run Now is an earlier attempt. The latest run is separate.
+        </div>
+      ) : null}
+      {monitoring.summary?.message ? (
+        <div style={{ fontSize: 12.5, color: C.coral, marginBottom: 12, lineHeight: 1.45 }}>
+          {monitoring.summary.message}
+        </div>
+      ) : monitoring.lastStatus ? (
         <div style={{ fontSize: 12.5, color: monitoring.lastStatus === "failed" ? C.coral : C.muted, marginBottom: 12 }}>
           Last status: {monitoring.lastStatus}
-          {monitoring.lastError ? ` — ${monitoring.lastError}` : ""}
         </div>
-      )}
+      ) : null}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {active ? (
           <button type="button" onClick={onPause} disabled={busy} style={btnGhost()}>Pause</button>
         ) : (
           <button type="button" onClick={onResume} disabled={busy} style={btnGhost()}>Resume</button>
         )}
-        <button type="button" onClick={onRunNow} disabled={busy || !active} style={btn()}>
+        <button type="button" onClick={onRunNow} disabled={busy || !active || monitoring.summary?.blocked === true} style={btn()}>
           {busy ? "Running…" : "Run Now"}
         </button>
       </div>
@@ -82,14 +98,14 @@ export function AlertCenter({ alerts, onOpenAudit, onMarkRead }) {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", marginBottom: 8 }}>
         <div>
           <div style={eyebrow()}>Alerts</div>
-          <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18 }}>Alert center</div>
+          <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18 }}>Stored alerts</div>
         </div>
         {list.some((a) => !a.read) && (
           <button type="button" onClick={onMarkRead} style={btnGhost()}>Mark all read</button>
         )}
       </div>
       {!list.length ? (
-        <div style={{ fontSize: 14, color: C.muted }}>No monitoring alerts yet.</div>
+        <div style={{ fontSize: 14, color: C.muted }}>No stored alerts for this site. A stored alert is not proof that an email was sent.</div>
       ) : (
         <div style={{ display: "grid", gap: 8 }}>
           {list.slice(0, 12).map((a) => (

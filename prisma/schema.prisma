@@ -41,6 +41,9 @@ model Workspace {
   apiKeys        ApiKey[]
   mcpRateBuckets McpRateBucket[]
   funnelEvents   FunnelEvent[]
+  monitoringExecutions MonitoringExecution[]
+  monitoringRecoveryReviews MonitoringRecoveryReview[]
+  technicalReports TechnicalReport[]
 
   @@index([clerkUserId])
 }
@@ -59,8 +62,13 @@ model Website {
   audits      Audit[]
   monitorings Monitoring[]
   alerts      Alert[]
+  monitoringExecutions MonitoringExecution[]
+  monitoringRecoveryReviews MonitoringRecoveryReview[]
+  visibilityOperations VisibilityUsageOperation[] @relation("VisibilityOperationWebsite")
+  technicalReports TechnicalReport[]
 
   @@unique([workspaceId, domain])
+  @@unique([id, workspaceId])
   @@index([workspaceId])
   @@index([domain])
 }
@@ -119,7 +127,10 @@ model Audit {
   perception  PerceptionSnapshot?
   alerts      Alert[]
   fixes       Fix[]
+  monitoringExecution MonitoringExecution?
+  visibilityOperation VisibilityUsageOperation? @relation("VisibilityOperationAudit")
 
+  @@unique([id, websiteId])
   @@index([websiteId, status, completedAt])
   @@index([websiteId, completedAt])
 }
@@ -228,16 +239,59 @@ model Monitoring {
   active           Boolean             @default(true)
   nextRunAt        DateTime
   lastRunAt        DateTime?
-  /// Idempotency key for scheduled window (e.g. 2026-W33 or 2026-08). Manual runs use manual:<id>:<ts>.
+  /// UTC schedule key, or manual:<attemptKey> for Run Now.
   lastScheduleKey  String?
   lastStatus       String?
   lastError        String?
+  /// Execution allowed to publish this monitor's schedule pointer.
+  currentExecutionId String?           @unique
+  currentExecution   MonitoringExecution? @relation("MonitorCurrentExecution", fields: [currentExecutionId, id], references: [id, monitoringId], onDelete: Restrict, map: "Monitoring_currentExecution_same_monitor_fkey")
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   alerts           Alert[]
+  executions       MonitoringExecution[] @relation("MonitorExecutions")
+  recoveryReviews  MonitoringRecoveryReview[]
 
+  @@unique([id, websiteId])
+  @@unique([currentExecutionId, id])
   @@index([active, nextRunAt])
   @@index([websiteId])
+}
+
+/// One durable monitoring attempt. Usage totals stay on VisibilityUsageOperation.
+model MonitoringExecution {
+  id               String    @id
+  monitoringId     String
+  websiteId        String
+  workspaceId      String
+  monitoring       Monitoring @relation("MonitorExecutions", fields: [monitoringId, websiteId], references: [id, websiteId], onDelete: Restrict)
+  website          Website    @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  workspace        Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  scheduleKey      String
+  manual           Boolean   @default(false)
+  fence            String
+  phase            String
+  /// Set when the attempt is claimed. Later phase updates must not move it.
+  leaseExpiresAt   DateTime
+  usageOperationId String?   @unique
+  usageOperation   VisibilityUsageOperation? @relation(fields: [usageOperationId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  auditId          String?   @unique
+  audit            Audit?    @relation(fields: [auditId, websiteId], references: [id, websiteId], onDelete: Restrict)
+  createdAt        DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+  updatedAt        DateTime  @updatedAt
+  currentFor       Monitoring? @relation("MonitorCurrentExecution")
+  recoveryExecutionReviews MonitoringRecoveryReview[] @relation("RecoveryReviewExecution")
+  recoveryOperationReviews MonitoringRecoveryReview[] @relation("RecoveryReviewOperation")
+
+  @@unique([id, monitoringId])
+  @@unique([id, workspaceId])
+  @@unique([id, monitoringId, workspaceId])
+  @@unique([id, usageOperationId, workspaceId])
+  @@unique([monitoringId, scheduleKey])
+  @@unique([usageOperationId, workspaceId])
+  @@unique([auditId, websiteId])
+  @@index([workspaceId, phase])
+  @@index([monitoringId, phase])
 }
 
 model Alert {
@@ -320,7 +374,7 @@ model UsagePeriod {
   @@index([workspaceId, periodEnd])
 }
 
-/// Durable reservation identity for visibility usage. Not wired into runtime yet.
+/// Durable reservation identity for visibility and monitoring usage.
 model VisibilityUsageOperation {
   id              String      @id
   workspaceId     String
@@ -330,12 +384,31 @@ model VisibilityUsageOperation {
   reservedAiTests Int
   actualAiTests   Int?
   status          String      @default("reserved")
+  /// Distinguishes visibility recovery from monitoring-owned operations.
+  purpose         String      @default("visibility")
+  requestFingerprint String?
+  providerStartedAt  DateTime?
+  auditId            String?
+  websiteId          String?
+  /// Trusted successful provider results, counted before raw-answer suppression.
+  /// Null means evidence is absent. Zero is a completed audit with nothing billable.
+  billableAiTests    Int?
+  audit              Audit?    @relation("VisibilityOperationAudit", fields: [auditId, websiteId], references: [id, websiteId], onDelete: Restrict, onUpdate: Restrict, map: "VisibilityUsageOperation_audit_owner_fkey")
+  website            Website?  @relation("VisibilityOperationWebsite", fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "VisibilityUsageOperation_website_owner_fkey")
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
+  @@unique([auditId], map: "VisibilityUsageOperation_auditId_key")
+  @@unique([auditId, websiteId], map: "VisibilityUsageOperation_audit_website_key")
+  /// One reserved visibility operation per workspace is enforced by
+  /// VisibilityUsageOperation_one_unresolved_workspace in migration 23.
+  /// Prisma cannot represent that partial unique index.
   @@index([workspaceId, createdAt])
   @@index([usagePeriodId, status])
+  @@unique([id, workspaceId])
+  @@index([purpose, status])
   recoveryReviews VisibilityRecoveryReview[]
+  monitoringExecution MonitoringExecution?
 }
 
 /// Server-controlled grants for manual recovery review; no user self-service writes.
@@ -378,6 +451,38 @@ model VisibilityRecoveryReview {
 
   @@index([operationId, createdAt])
   @@index([workspaceId, createdAt])
+}
+
+/// Append-only operator record for monitoring reconciliation.
+/// Ownership foreign keys use the installed constraint names. The action,
+/// text, and evidence checks and the append-only triggers remain SQL-managed.
+/// The migration safety gate rejects a diff or migration that drops them.
+/// Visibility recovery reviews remain a separate table.
+model MonitoringRecoveryReview {
+  id                 String   @id @default(cuid())
+  idempotencyKey     String   @unique
+  workspaceId        String
+  workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_workspace_fkey")
+  websiteId          String
+  website            Website @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_website_owner_fkey")
+  monitoringId       String
+  monitoring         Monitoring @relation(fields: [monitoringId, websiteId], references: [id, websiteId], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_monitor_owner_fkey")
+  executionId        String?
+  operationId        String?
+  execution          MonitoringExecution? @relation("RecoveryReviewExecution", fields: [executionId, monitoringId, workspaceId], references: [id, monitoringId, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_execution_owner_fkey")
+  operation          MonitoringExecution? @relation("RecoveryReviewOperation", fields: [executionId, operationId, workspaceId], references: [id, usageOperationId, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_operation_owner_fkey")
+  operatorId         String
+  action             String
+  reason             String
+  evidence           Json
+  beforeState        Json
+  afterState         Json
+  requestFingerprint String
+  createdAt          DateTime @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+
+  @@index([workspaceId, createdAt])
+  @@index([executionId, createdAt])
+  @@index([monitoringId, createdAt])
 }
 
 /// Lightweight conversion-funnel counts. No email, Clerk id, IP, or payment details.
@@ -446,4 +551,111 @@ model McpRateBucket {
 
   @@unique([workspaceId, action, windowStart])
   @@index([workspaceId, action])
+}
+
+/// Estimated external AI spend for one UTC day. Not a provider-account cap.
+/// maxCents and centsPerCall are fixed by the first scan of that day.
+model AiProviderSpendDay {
+  day          String   @id
+  spentCalls   Int      @default(0)
+  spentCents   Int      @default(0)
+  maxCents     Int
+  centsPerCall Int
+  updatedAt    DateTime @updatedAt
+}
+
+/// Per-scan estimated spend. Ceilings and centsPerCall stay at the values
+/// captured when the scan opened. Not linked to billing usage or audit rows.
+model AiProviderScanBudget {
+  id           String   @id
+  day          String
+  spentCalls   Int      @default(0)
+  spentCents   Int      @default(0)
+  maxCalls     Int
+  maxCents     Int
+  centsPerCall Int
+  createdAt    DateTime @default(now())
+
+  @@index([day])
+}
+
+enum LeadVerificationStatus {
+  pending
+  processing
+  verified
+  failed
+  expired
+}
+
+enum TechnicalReportStatus {
+  pending
+  completed
+  failed
+}
+
+/// Authenticated technical readiness report. It is not an AI visibility audit.
+model TechnicalReport {
+  id                 String                @id @default(cuid())
+  workspaceId        String
+  websiteId          String
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "TechnicalReport_workspace_fkey")
+  website            Website               @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: Restrict, map: "TechnicalReport_website_owner_fkey")
+  sourceUrl          String
+  scannedAt          DateTime?
+  overallScore       Int?
+  foundScore         Int?
+  understoodScore    Int?
+  recommendedScore   Int?
+  boughtScore        Int?
+  findings           Json?
+  evidence           Json?
+  issues             Json?
+  verdict            String?
+  scanScope          String?
+  scannerVersion     String
+  idempotencyKey     String
+  requestFingerprint String
+  status             TechnicalReportStatus @default(pending)
+  executionFence     String?
+  leaseExpiresAt     DateTime?
+  attemptCount       Int                   @default(1)
+  createdAt          DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+  updatedAt          DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)")) @updatedAt
+
+  @@unique([workspaceId, idempotencyKey], map: "TechnicalReport_workspace_key")
+  @@unique([id, workspaceId])
+  @@index([workspaceId, createdAt])
+  @@index([websiteId, createdAt])
+}
+
+/// Customer technical-report verification. No relation to Workspace or Website.
+model ReportEmailLead {
+  id                  String                 @id @default(cuid())
+  email               String
+  websiteUrl          String
+  verificationHash    String                 @unique
+  status              LeadVerificationStatus @default(pending)
+  expiresAt           DateTime
+  verifiedAt          DateTime?
+  processingStartedAt DateTime?
+  attemptCount        Int                    @default(0)
+  reportSentAt        DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([email, createdAt])
+  @@index([status, expiresAt])
+}
+
+/// Durable public request counters. keyHash is a SHA-256 digest, not an IP or email.
+model RequestRateBucket {
+  id          String   @id @default(cuid())
+  keyHash     String
+  action      String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([keyHash, action, windowStart])
+  @@index([windowStart])
 }
