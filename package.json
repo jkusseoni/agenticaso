@@ -32,5 +32,11 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
     "prisma": "^6.19.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   }
 }
