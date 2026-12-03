@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
-import { buildDashboardView } from "@/lib/dashboard";
+import { buildDashboardView, mapTechnicalReadinessReport } from "@/lib/dashboard";
 import { C, DISPLAY, BODY, formatDate } from "@/lib/dashboard/theme";
 import {
   ScoreCard,
@@ -358,7 +358,7 @@ export default function DashboardPage() {
         if (technicalRes.status === 503) setTechnicalStatus("unavailable");
         else if (technicalRes.ok) {
           setTechnicalStatus("ready");
-          setTechnicalReports(technicalData.reports || []);
+          setTechnicalReports((technicalData.reports || []).map(mapTechnicalReadinessReport).filter(Boolean));
         } else setTechnicalStatus("failed");
       } catch {
         setTechnicalStatus("unavailable");
@@ -723,7 +723,7 @@ export default function DashboardPage() {
               onSelect={async (id) => {
                 const res = await fetch(`/api/technical-reports/${encodeURIComponent(id)}`);
                 const data = await res.json().catch(() => ({}));
-                if (res.ok) setTechnicalReport(data.report);
+                if (res.ok) setTechnicalReport(mapTechnicalReadinessReport(data.report));
               }}
             />
 

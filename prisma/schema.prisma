@@ -44,6 +44,7 @@ model Workspace {
   monitoringExecutions MonitoringExecution[]
   monitoringRecoveryReviews MonitoringRecoveryReview[]
   technicalReports TechnicalReport[]
+  websiteCapacityReservations WebsiteCapacityReservation[]
 
   @@index([clerkUserId])
 }
@@ -66,6 +67,7 @@ model Website {
   monitoringRecoveryReviews MonitoringRecoveryReview[]
   visibilityOperations VisibilityUsageOperation[] @relation("VisibilityOperationWebsite")
   technicalReports TechnicalReport[]
+  websiteCapacityReservations WebsiteCapacityReservation[]
 
   @@unique([workspaceId, domain])
   @@unique([id, workspaceId])
@@ -409,6 +411,7 @@ model VisibilityUsageOperation {
   @@index([purpose, status])
   recoveryReviews VisibilityRecoveryReview[]
   monitoringExecution MonitoringExecution?
+  websiteCapacityReservations WebsiteCapacityReservation[]
 }
 
 /// Server-controlled grants for manual recovery review; no user self-service writes.
@@ -597,9 +600,13 @@ enum TechnicalReportStatus {
 model TechnicalReport {
   id                 String                @id @default(cuid())
   workspaceId        String
-  websiteId          String
+  /// Nullable for pending/failed new-domain rows after migration 25.
+  /// Completed rows must still reference an owned Website. PostgreSQL CHECK
+  /// TechnicalReport_website_required_when_completed enforces that; Prisma
+  /// cannot represent the CHECK.
+  websiteId          String?
   workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "TechnicalReport_workspace_fkey")
-  website            Website               @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: Restrict, map: "TechnicalReport_website_owner_fkey")
+  website            Website?              @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Cascade, onUpdate: Restrict, map: "TechnicalReport_website_owner_fkey")
   sourceUrl          String
   scannedAt          DateTime?
   overallScore       Int?
@@ -622,10 +629,42 @@ model TechnicalReport {
   createdAt          DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
   updatedAt          DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)")) @updatedAt
 
+  websiteCapacityReservations WebsiteCapacityReservation[]
+
   @@unique([workspaceId, idempotencyKey], map: "TechnicalReport_workspace_key")
   @@unique([id, workspaceId])
   @@index([workspaceId, createdAt])
   @@index([websiteId, createdAt])
+}
+
+/// Durable website-slot reservation. Occupancy is DISTINCT domain of Website
+/// UNION reserved/held rows. This is not an AI-usage counter.
+model WebsiteCapacityReservation {
+  id                     String                    @id
+  workspaceId            String
+  workspace              Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "WebsiteCapacityReservation_workspace_fkey")
+  domain                 String
+  sourceUrl              String
+  purpose                String
+  status                 String
+  idempotencyKey         String
+  requestFingerprint     String
+  technicalReportId      String?
+  visibilityOperationId  String?
+  websiteId              String?
+  leaseExpiresAt         DateTime?
+  createdAt              DateTime                  @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+  updatedAt              DateTime                  @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)")) @updatedAt
+  website                Website?                  @relation(fields: [websiteId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "WebsiteCapacityReservation_website_owner_fkey")
+  technicalReport        TechnicalReport?          @relation(fields: [technicalReportId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "WebsiteCapacityReservation_report_fkey")
+  visibilityOperation    VisibilityUsageOperation? @relation(fields: [visibilityOperationId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: Restrict, map: "WebsiteCapacityReservation_operation_fkey")
+
+  @@unique([workspaceId, purpose, idempotencyKey], map: "WebsiteCapacityReservation_workspace_purpose_key")
+  @@unique([id, workspaceId], map: "WebsiteCapacityReservation_id_workspaceId_key")
+  /// Partial unique technicalReportId / visibilityOperationId and occupancy
+  /// lookup WHERE status IN ('reserved', 'held') are SQL-managed in
+  /// migration 25. Prisma cannot represent those partial indexes.
+  @@index([workspaceId, createdAt], map: "WebsiteCapacityReservation_workspace_created_idx")
 }
 
 /// Customer technical-report verification. No relation to Workspace or Website.

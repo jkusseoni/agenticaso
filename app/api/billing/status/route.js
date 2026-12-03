@@ -6,6 +6,7 @@ import {
   formatPlanPriceLabel,
   PRICING,
   PLAN_IDS,
+  withWorkspaceWriteLock,
 } from "@/lib/billing";
 
 export const runtime = "nodejs";
@@ -83,10 +84,10 @@ export async function POST(req) {
 
     await cancelPaddleSubscription(sub.providerSubscriptionId, { effectiveFrom: "next_billing_period" });
 
-    await db.subscription.update({
+    await withWorkspaceWriteLock(db, gate.workspace.id, (tx) => tx.subscription.update({
       where: { workspaceId: gate.workspace.id },
       data: { cancelAtPeriodEnd: true },
-    });
+    }));
 
     return Response.json({
       ok: true,

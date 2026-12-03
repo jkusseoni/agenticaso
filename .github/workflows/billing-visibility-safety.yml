@@ -112,6 +112,11 @@ jobs:
           RC1_CI_DATABASE_URL: postgresql://ci:ci_app_only@127.0.0.1:5432/agenticaso_ci?connection_limit=1
           RC1_CI_SERVICE_ADDR: ${{ steps.server.outputs.addr }}
           RC1_RUN_TECHNICAL_REPORT_POSTGRES: "1"
+          RC1_RUN_MIGRATION_25: "1"
+          RC1_MIGRATION_25_APPLIED: "1"
+          RC1_RUN_LIFECYCLE_POSTGRES: "1"
+          RC1_LIFECYCLE_EVIDENCE_DIR: ${{ runner.temp }}/rc1-lifecycle-evidence
+          RC1_MIGRATION_EVIDENCE_DIR: ${{ runner.temp }}/rc1-migration-evidence
           DATABASE_URL: ""
           DIRECT_URL: ""
           RC1_CI_BOOTSTRAP_URL: ""
@@ -121,7 +126,7 @@ jobs:
           OPENAI_API_KEY: ""
           AICREDITS_API_KEY: ""
           RESEND_API_KEY: ""
-        run: node --test --test-concurrency=1 lib/db/__tests__/visibility-durable.postgres.integration.mjs lib/billing/__tests__/visibility-postgres.test.js lib/db/__tests__/persistence.postgres.integration.mjs lib/dashboard/__tests__/customer-postgres.integration.mjs lib/monitoring/__tests__/monitoring-execution.postgres.integration.mjs lib/monitoring/__tests__/monitoring-reconciliation.postgres.integration.mjs lib/ai/__tests__/provider-budget-rc1.postgres.integration.mjs lib/api/__tests__/request-rate-limit.postgres.integration.mjs lib/api/__tests__/rate-limit-cleanup.postgres.integration.mjs lib/scan/__tests__/report-email.postgres.integration.mjs lib/billing/__tests__/usage-period-timestamp.postgres.integration.mjs lib/technical-report/__tests__/technical-report.postgres.integration.mjs
+        run: node --test --test-concurrency=1 lib/db/__tests__/website-capacity-migration.postgres.integration.mjs lib/db/__tests__/website-capacity-lifecycle.postgres.integration.mjs lib/technical-report/__tests__/technical-report.postgres.integration.mjs lib/db/__tests__/visibility-durable.postgres.integration.mjs lib/billing/__tests__/visibility-postgres.test.js lib/db/__tests__/persistence.postgres.integration.mjs lib/dashboard/__tests__/customer-postgres.integration.mjs lib/monitoring/__tests__/monitoring-execution.postgres.integration.mjs lib/monitoring/__tests__/monitoring-reconciliation.postgres.integration.mjs lib/monitoring/__tests__/monitoring-claim.postgres.integration.mjs lib/ai/__tests__/provider-budget-rc1.postgres.integration.mjs lib/api/__tests__/request-rate-limit.postgres.integration.mjs lib/api/__tests__/rate-limit-cleanup.postgres.integration.mjs lib/scan/__tests__/report-email.postgres.integration.mjs lib/billing/__tests__/usage-period-timestamp.postgres.integration.mjs
       - name: Verify migration 23 record
         env:
           RC1_RUN_MIGRATION_ROLLBACK: "1"

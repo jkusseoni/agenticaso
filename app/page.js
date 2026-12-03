@@ -425,6 +425,10 @@ function SaveTechnicalReport({ report }) {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "exhausted");
         setState("exhausted");
         setMessage("This request cannot be retried. Start a new technical scan when you want another report.");
+      } else if (res.status === 402 || data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "capacity");
+        setState("capacity");
+        setMessage(data.message || "You've used your website allowance. Upgrade to add more.");
       } else if (res.status === 503) {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
         setState("unavailable");
