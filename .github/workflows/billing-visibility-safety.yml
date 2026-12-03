@@ -131,8 +131,14 @@ jobs:
         env:
           RC1_RUN_MIGRATION_ROLLBACK: "1"
           RC1_CI_DATABASE_URL: postgresql://ci:ci_app_only@127.0.0.1:5432/agenticaso_ci?connection_limit=1
+          RC1_CI_SERVICE_ADDR: ${{ steps.server.outputs.addr }}
           DATABASE_URL: ""
           DIRECT_URL: ""
           RC1_CI_BOOTSTRAP_URL: ""
+          AI_PROVIDER_EXECUTION: ""
+          GEMINI_API_KEY: ""
+          OPENAI_API_KEY: ""
+          AICREDITS_API_KEY: ""
+          RESEND_API_KEY: ""
         run: node --test --test-concurrency=1 lib/db/__tests__/visibility-migration-rollback.postgres.mjs
 # CI verification for MCP integration branch
