@@ -1,8 +1,18 @@
 'use client';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
+import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
+import {
+  classifyVisibilityResponse,
+  classifyVisibilityTransportFailure,
+  finishVisibilityAttempt,
+  loadPendingVisibilityAttempt,
+  startVisibilityAttempt,
+  visibilityCustomerStatus,
+} from "@/lib/billing/visibility-attempt";
 import { track } from "@vercel/analytics";
 import { notifyChatgptPluginClick } from "@/lib/growth/homepage-click";
+import { markTechnicalRequest, renewTechnicalRequest, startTechnicalRequest } from "@/lib/technical-report/client-key";
 
 /*
   Agenticaso — launch-ready single-page app (landing + live agent checker)
@@ -11,13 +21,13 @@ import { notifyChatgptPluginClick } from "@/lib/growth/homepage-click";
   ANSWER; Agenticaso makes you the PURCHASE — found, recommended and bought by
   the AI agents your customers now shop with.
 
-  Deploy this to Vercel today and point Agenticaso.com at it. The scan is
-  simulated (a browser can't fetch cross-origin sites); wire real checks in
-  Next.js API routes behind the same UI:
+  The free scan calls the server-side /api/scan route. Paid AI
+  visibility checks use /api/visibility/v2 with a stored idempotency key.
+  The legacy /api/visibility route stays closed.
     Found        -> robots.txt (GPTBot/ClaudeBot/PerplexityBot allowed?), feed, sitemap
     Understood   -> schema.org Product/Offer, llms.txt, clean (non-JS-locked) HTML
     Recommended  -> reviews/ratings, entity clarity, comparison-ready copy
-    Bought       -> ACP/UCP agent-checkout readiness, live price/stock
+    Bought       -> checkout-readiness signals, which are not a completed purchase
 */
 
 const C = {
@@ -29,6 +39,21 @@ const C = {
 const DISPLAY = "'Bricolage Grotesque', system-ui, sans-serif";
 const BODY = "'Inter', system-ui, sans-serif";
 const CHATGPT_PLUGIN_URL = "https://chatgpt.com/plugins/plugin_asdk_app_6aa78c2ecb7c8191b1830cbf6cadbb16";
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange) {
+  const media = window.matchMedia(REDUCED_MOTION_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
 
 const LADDER = [
   { k: "SEO", d: "Rank in blue links", old: true },
@@ -37,27 +62,27 @@ const LADDER = [
   { k: "ASO", d: "Be the purchase", old: false },
 ];
 const STATS = [
-  { n: "393%", l: "YoY growth in AI traffic to retail sites (Adobe, Q1 2026)" },
-  { n: "50M", l: "shopping queries a day now run through ChatGPT" },
-  { n: "4.4×", l: "higher conversion from AI-referred shoppers" },
-  { n: "$15T", l: "of spend AI agents will intermediate by 2028 (Gartner)" },
+  { n: "Found", l: "Check whether AI crawlers can discover your store" },
+  { n: "Understood", l: "Inspect product information and structured data" },
+  { n: "Recommended", l: "Identify signals that help agents evaluate products" },
+  { n: "Bought", l: "Review purchase-path and checkout-readiness signals" },
 ];
 const PILLARS = [
   { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "Agent crawlers can reach you and your product feed is live — so agents can see you at all." },
   { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "Structured data, schema and llms.txt let agents read your prices, stock and specs instead of guessing." },
   { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "Clear reviews, specs and authority make an agent choose you over the store it was also considering." },
-  { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Agent-ready checkout (ACP / UCP) so an agent completes the sale, not just a mention." },
+  { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
 ];
 const STEPS = [
-  { n: "01", t: "Audit", d: "We send real AI agents at your store and measure how often you're found, recommended, and able to be bought — across ChatGPT, Perplexity and Gemini." },
-  { n: "02", t: "Optimize", d: "We fix what's blocking agents: feeds, schema, llms.txt, reviews and agent-checkout readiness — copy-ready or auto-applied." },
-  { n: "03", t: "Track", d: "We watch your agent share-of-voice weekly and alert you the moment a competitor overtakes you inside an AI answer." },
+  { n: "01", t: "Audit", d: "The free check measures technical readiness. A separate Pro visibility check asks AI providers the buyer questions you choose and saves that result." },
+  { n: "02", t: "Optimize", d: "Review evidence-backed suggestions for feeds, schema, llms.txt, and comparison copy. Nothing is applied to your site automatically." },
+  { n: "03", t: "Track", d: "Save a weekly or monthly monitoring schedule and run it when you choose. Automatic runs happen only when the server scheduler is configured." },
 ];
 const SCAN_STEPS = [
-  "Sending an AI agent at your store…",
-  "Reading your products the way ChatGPT does…",
-  "Asking an agent to recommend you vs rivals…",
-  "Trying to complete a checkout as an agent…",
+  "Checking whether the site can be fetched…",
+  "Reading public technical signals…",
+  "Looking for structured product information…",
+  "Recording readiness signals. This is not an AI recommendation test.",
 ];
 
 function scoreColor(s){return s>=70?C.teal:s>=45?C.amber:C.coral;}
@@ -65,20 +90,31 @@ function fixLine(key){return{
   discover:"Allow AI agent crawlers (GPTBot, ClaudeBot, PerplexityBot) and publish a product feed so agents can see your catalog.",
   understand:"Add Product & Offer schema and an llms.txt so agents read your prices, stock and specs instead of guessing.",
   recommend:"Surface reviews and comparison-ready specs so an agent confidently picks you over rivals.",
-  transact:"Enable agent checkout (ACP/UCP) so an agent can complete the purchase, not just recommend you.",
+  transact:"Checkout-readiness signals show whether a purchase path is exposed. They do not show that an agent completed a purchase.",
 }[key];}
 
+function readReturnedSite() {
+  const token = new URLSearchParams(window.location.search).get("url") || "";
+  const clean = token.trim().replace(/^https?:\/\//i, "").split("/")[0].slice(0, 200);
+  return /^[A-Za-z0-9._:-]+$/.test(clean) ? clean : "";
+}
+
 export default function Agenticaso() {
-  const [view, setView] = useState("landing"); // landing | scanning | report
-  const [url, setUrl] = useState("");
+  const [view, setView] = useState("landing");
+  const returnedSite = useSyncExternalStore(() => () => {}, readReturnedSite, () => "");
+  const [typedUrl, setTypedUrl] = useState(null);
+  const url = typedUrl == null ? returnedSite : typedUrl;
+  const setUrl = setTypedUrl;
   const [step, setStep] = useState(0);
   const [report, setReport] = useState(null);
-  const [reduce, setReduce] = useState(false);
+  const reduce = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
   const [err, setErr] = useState(null);
   const inputRef = useRef(null);
   const timers = useRef([]);
-
-  useEffect(() => { setReduce(window.matchMedia("(prefers-reduced-motion: reduce)").matches); }, []);
 
   const run = async () => {
     if (!url.trim()) { focusInput(); return; }
@@ -158,7 +194,7 @@ export default function Agenticaso() {
       {view === "error" && (
         <section className="wrap" style={{ padding: "80px 24px", textAlign: "center", minHeight: "50vh" }}>
           <div style={{ fontSize: 40, marginBottom: 16 }}>🤔</div>
-          <h2 style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 26, marginBottom: 10 }}>Couldn't scan that</h2>
+          <h2 style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 800, fontSize: 26, marginBottom: 10 }}>Couldn&apos;t scan that</h2>
           <p style={{ color: "#5B5B78", maxWidth: 420, margin: "0 auto 22px" }}>{err}</p>
           <button onClick={reset} className="btn" style={{ padding: "11px 18px", borderRadius: 11, border: "1.5px solid #E7E8F3", background: "#fff", cursor: "pointer", fontWeight: 600 }}>← Try another store</button>
         </section>
@@ -268,18 +304,18 @@ function AgentActionCard() {
   return (
     <div className="rise" style={{ background: C.dark, borderRadius: 22, padding: 24, color: "#EDEDF6", boxShadow: "0 30px 70px -40px rgba(58,42,192,.8)", animation: "rise .6s ease both, glow 3.5s ease-in-out infinite 1s" }}>
       <div style={{ fontSize: 11, letterSpacing: 1, color: "#8A8AB0", fontFamily: "ui-monospace, monospace", marginBottom: 14 }}>SHOPPER → AI AGENT</div>
-      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>"Find me the best cold-brew maker under ₹2000 and order it."</div>
+      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>&quot;Find me the best cold-brew maker under ₹2000 and order it.&quot;</div>
       <div style={{ background: "#1B1A38", borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.5, marginBottom: 16 }}>
-        Comparing 6 stores… <span style={{ color: C.teal }}>BrewCo</span> has clear specs, 1,200 reviews and an agent-ready checkout.
+        Sample only. A store can expose specs and a checkout path. That is not a measured recommendation or a completed purchase.
         <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
           <span style={{ display: "inline-flex", width: 20, height: 20, borderRadius: 6, background: bought ? C.teal : "#2C2B4E", alignItems: "center", justifyContent: "center", transition: "background .4s" }}>
             {bought && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" strokeDasharray="24" style={{ animation: "check .5s ease both" }} /></svg>}
           </span>
-          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Order placed with BrewCo" : "Placing order…"}</span>
+          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Checkout signal found — not a completed purchase" : "Checking checkout signals…"}</span>
         </div>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["472 AGENT PICKS", "₹0 → ₹6.1L / MO", "9.1× AGENT REVENUE"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
+        {["ILLUSTRATIVE EXAMPLE", "NOT A LIVE AGENT TEST", "NO REVENUE CLAIM"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
       </div>
       <div style={{ fontSize: 10, color: "#6A6A92", fontFamily: "ui-monospace, monospace", marginTop: 14 }}>AGENT ACTION CARD · SAMPLE</div>
     </div>
@@ -303,7 +339,7 @@ function Scanning({ step, clean }) {
 }
 
 function Report({ report, reset }) {
-  const { total, gap, revenue, findings, verdict, clean } = report;
+  const { total, findings, verdict, clean, evidence, issues = [] } = report;
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -311,10 +347,7 @@ function Report({ report, reset }) {
         <div>
           <div style={{ fontSize: 12, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 6 }}>AGENT-READINESS · {clean}</div>
           <p style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 20, lineHeight: 1.3, margin: "0 0 14px", letterSpacing: -0.3 }}>{verdict}</p>
-          <div style={{ display: "flex", gap: 22, justifyContent: "center", flexWrap: "wrap" }}>
-            <Stat label="Behind top competitor" value={`−${gap}%`} color={C.coral} />
-            <Stat label="Monthly revenue at risk" value={`₹${revenue}K`} color={C.violetDeep} />
-          </div>
+          <div style={{ fontSize: 12, color: C.muted }}>Technical signals only · No competitor benchmark, revenue estimate, AI recommendation or checkout test performed.</div>
         </div>
       </div>
 
@@ -334,6 +367,11 @@ function Report({ report, reset }) {
         ))}
       </div>
 
+      <div style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 20, marginBottom: 18 }}>
+        <h3 style={{ marginTop: 0 }}>Observed issues and evidence</h3>
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>{report.scanScope || "Limited public website scan"} · {evidence?.checkedAt ? new Date(evidence.checkedAt).toLocaleString() : ""}</div>
+        {issues.length ? issues.map((issue) => <div key={issue.id} style={{ padding: "12px 0", borderTop: `1px solid ${C.border}` }}><strong>{issue.problem}</strong> · {issue.severity}<div style={{ fontSize: 13, marginTop: 5 }}>{issue.fix}</div><div style={{ fontSize: 12, color: C.muted, marginTop: 5 }}>Evidence: {issue.evidence?.url || evidence?.scannedUrl || clean} {issue.evidence?.status != null ? `(HTTP ${issue.evidence.status})` : ""}</div></div>) : <div>No issues detected by the limited checks; catalog pages and checkout were not verified.</div>}
+      </div>
       <div style={{ background: `linear-gradient(135deg,${C.violetDeep},${C.violet})`, borderRadius: 20, padding: 26, color: "#fff", marginBottom: 18 }}>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4, marginBottom: 14 }}>Your top fixes</div>
         {findings.filter((f) => !f.ok).slice(0, 3).map((f, i) => (
@@ -341,15 +379,96 @@ function Report({ report, reset }) {
             <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{fixLine(f.key)}</span>
           </div>
         ))}
-        {findings.every((f) => f.ok) && <div style={{ fontSize: 14.5 }}>You're agent-ready. Keep your feed and reviews fresh to stay ahead.</div>}
-        <button className="btn" style={{ marginTop: 18, padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: C.violetDeep, background: "#fff" }}>Fix these automatically →</button>
+        {findings.every((f) => f.ok) && <div style={{ fontSize: 14.5 }}>You&apos;re agent-ready. Keep your feed and reviews fresh to stay ahead.</div>}
+        <button className="btn" style={{ marginTop: 18, padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: C.violetDeep, background: "#fff" }} onClick={() => window.location.assign("/dashboard")}>Review detailed fixes in dashboard →</button>
       </div>
+
+      <SaveTechnicalReport report={report} />
 
       <AIVisibility report={report} />
 
       <div style={{ marginBottom: 18 }}><EmailCapture source="report" report={report} /></div>
+      <div style={{ marginBottom: 18 }}><ReportEmailRequest report={report} /></div>
       <button onClick={reset} className="btn" style={{ ...btn(false), marginBottom: 10 }}>← Check another store</button>
     </section>
+  );
+}
+
+function SaveTechnicalReport({ report }) {
+  const { isSignedIn, userId } = useAuth();
+  const [state, setState] = useState("idle");
+  const [message, setMessage] = useState("");
+  const inFlight = useRef(false);
+  const sourceUrl = /^https?:\/\//i.test(report?.clean || "") ? report.clean : `https://${report?.clean || ""}`;
+  const returnPath = `/?url=${encodeURIComponent(report?.clean || "")}`;
+  const submit = async (request) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setState("saving");
+    setMessage("Saving runs a fresh technical scan. This on-screen result is not stored as-is.");
+    try {
+      const res = await fetch("/api/technical-reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sourceUrl, idempotencyKey: request.idempotencyKey }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 201 || data.replay) {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "saved");
+        setState("saved");
+        setMessage("The fresh technical scan was saved. Open Technical Readiness in the dashboard to see it again.");
+      } else if (res.status === 202 || data.pending) {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "pending");
+        setState("pending");
+        setMessage("This save is already running. Keep this request; do not start another one.");
+      } else if (data.code === "retry_exhausted") {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "exhausted");
+        setState("exhausted");
+        setMessage("This request cannot be retried. Start a new technical scan when you want another report.");
+      } else if (res.status === 402 || data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "capacity");
+        setState("capacity");
+        setMessage(data.message || "You've used your website allowance. Upgrade to add more.");
+      } else if (res.status === 503) {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
+        setState("unavailable");
+        setMessage(data.error || "Saved reports are temporarily unavailable. Retry this same request.");
+      } else {
+        markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "failed");
+        setState("failed");
+        setMessage(data.error || "The technical report was not saved. Retry this same request.");
+      }
+    } catch {
+      markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
+      setState("unavailable");
+      setMessage("The save did not finish. Retry this same request.");
+    } finally {
+      inFlight.current = false;
+    }
+  };
+  const save = () => submit(startTechnicalRequest(window.sessionStorage, userId, sourceUrl, () => crypto.randomUUID()));
+  const scanAgain = () => {
+    const request = renewTechnicalRequest(window.sessionStorage, userId, sourceUrl, () => crypto.randomUUID());
+    if (request.replaced) submit(request);
+  };
+  return (
+    <div style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 20, marginBottom: 18 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, color: C.violetDeep, marginBottom: 8 }}>TECHNICAL READINESS</div>
+      <p style={{ fontSize: 14.5, lineHeight: 1.5, marginBottom: 12 }}>Saving performs a fresh server-side technical scan of {report?.clean}. It does not start an AI visibility audit.</p>
+      {isSignedIn ? (
+        <>
+          <button className="btn" type="button" onClick={save} disabled={state === "saving"} style={{ ...btn(true) }}>{state === "saved" ? "Saved" : "Save technical report"}</button>
+          {(state === "saved" || state === "exhausted") && (
+            <button className="btn" type="button" onClick={scanAgain} disabled={state === "saving"} style={{ ...btn(false), marginLeft: 8 }}>Scan this website again</button>
+          )}
+        </>
+      ) : (
+        <SignInButton mode="modal" forceRedirectUrl={returnPath} fallbackRedirectUrl={returnPath}>
+          <button className="btn" type="button" style={{ ...btn(true) }}>Sign in to save this report</button>
+        </SignInButton>
+      )}
+      {message && <div style={{ marginTop: 10, fontSize: 13.5, color: state === "failed" ? C.coral : C.muted }}>{message}</div>}
+    </div>
   );
 }
 
@@ -424,8 +543,8 @@ function Proof() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.dark},#211F45)`, borderRadius: 24, padding: "42px 40px", color: "#fff", textAlign: "center" }}>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>"We were invisible inside ChatGPT. Within two months Agenticaso had agents recommending us by name — and completing checkouts."</div>
-        <div style={{ fontSize: 13, color: "#B9B9DD" }}>Placeholder testimonial — replace with a real customer quote before launch</div>
+        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>&quot;Start with a store scan. See the signals AI shopping agents can read, and prioritize what to improve next.&quot;</div>
+        <div style={{ fontSize: 13, color: "#B9B9DD" }}>Product workflow preview — not a customer testimonial</div>
       </div>
     </section>
   );
@@ -435,7 +554,7 @@ function FinalCTA({ onCTA }) {
     <section className="wrap" style={{ padding: "34px 24px 56px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.violet},${C.violetDeep})`, borderRadius: 24, padding: "46px 40px", textAlign: "center", color: "#fff" }}>
         <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>See what agents say about your store</h2>
-        <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, competitor gaps, and the fixes that win you the sale.</p>
+        <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, observed readiness signals, and prioritized fixes.</p>
         <button className="btn" onClick={onCTA} style={{ ...btn(false), background: "#fff", color: C.violetDeep, border: "none" }}>Run your free report</button>
         <div style={{ maxWidth: 460, margin: "20px auto 0" }}><EmailCapture source="landing" report={null} /></div>
       </div>
@@ -447,25 +566,62 @@ function Footer() {
     <footer style={{ borderTop: `1px solid ${C.border}`, background: "#fff" }}>
       <div className="wrap" style={{ padding: "26px 24px", display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "space-between", alignItems: "center" }}>
         <Logo />
-        <div style={{ fontSize: 12, color: C.muted, maxWidth: 560, lineHeight: 1.5 }}>Agenticaso · ASO = Agentic Search Optimization. Stats: Adobe, OpenAI, Gartner. Scan is a prototype — wire real checks in your backend.</div>
+        <div style={{ fontSize: 12, color: C.muted, maxWidth: 560, lineHeight: 1.5 }}>Agenticaso · ASO = Agentic Search Optimization. Automated checks indicate technical readiness; scores do not guarantee AI recommendations or completed purchases.</div>
       </div>
     </footer>
   );
 }
 
+function safeSiteToken(value) {
+  const text = String(value || "").trim().replace(/^https?:\/\//i, "").split("/")[0].slice(0, 200);
+  return /^[A-Za-z0-9._:-]+$/.test(text) ? text : "";
+}
+
 /* shared bits */
 function AIVisibility({ report }) {
-  const { isSignedIn, user } = useUser();
-  const isPaid = user?.publicMetadata?.paid === true;
+  const { isLoaded, isSignedIn, user } = useUser();
+  const userId = isLoaded && isSignedIn ? user?.id || null : null;
+  const [billingAttempt, setBillingAttempt] = React.useState(0);
+  const [billingResult, setBillingResult] = React.useState(null);
 
-  const [status, setStatus] = React.useState("idle"); // idle | running | done | error
-  const [data, setData] = React.useState(null);
-  const [err, setErr] = React.useState("");
+  React.useEffect(() => {
+    const key = billingRequestKey(userId, billingAttempt);
+    if (!key) return;
+    const ctrl = new AbortController();
+    fetch("/api/billing/status", { cache: "no-store", signal: ctrl.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error("Billing status failed");
+        return res.json();
+      })
+      .then((body) => {
+        if (!ctrl.signal.aborted) setBillingResult({ key, error: false, ...parseBillingStatus(body) });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setBillingResult({ key, error: true, isPaid: false, priceLabel: null });
+      });
+    return () => ctrl.abort();
+  }, [userId, billingAttempt]);
+
+  const billing = deriveBillingView({ isLoaded, isSignedIn, userId, attempt: billingAttempt, result: billingResult });
+
+  // idle | running | done | error — scoped to the user who started the run
+  const [runState, setRunState] = React.useState({ owner: null, status: "idle", data: null, err: "" });
+  const { status, data, err } = ownedRunView(runState, userId);
   const [tick, setTick] = React.useState(0);
 
   const V = { violet: "#5A47F5", violetDeep: "#3A2AC0", teal: "#0FB88E", amber: "#F5A623", coral: "#FF6A5A", ink: "#15152B", muted: "#5B5B78", border: "#E7E8F3", dark: "#111024" };
   const DISPLAY = "'Bricolage Grotesque', system-ui, sans-serif";
   const sovColor = (s) => (s >= 60 ? V.teal : s >= 25 ? V.amber : V.coral);
+
+  const attemptRef = React.useRef(null);
+  const inFlight = React.useRef(false);
+  const inputs = { url: report?.clean ? `https://${safeSiteToken(report.clean)}` : "" };
+  const returnPath = safeSiteToken(report?.clean) ? `/?url=${encodeURIComponent(safeSiteToken(report.clean))}` : "/";
+  const pendingKey = useSyncExternalStore(
+    () => () => {},
+    () => (userId ? loadPendingVisibilityAttempt(window.sessionStorage, userId, inputs)?.attemptKey || null : null),
+    () => null,
+  );
 
   React.useEffect(() => {
     if (status !== "running") return;
@@ -474,80 +630,139 @@ function AIVisibility({ report }) {
   }, [status]);
 
   const steps = [
-    "Reading your store to understand what you sell…",
-    "Writing 5 buyer questions a real shopper would ask…",
-    "Asking Perplexity (live web search)…",
-    "Asking ChatGPT (what it already knows)…",
-    "Measuring how often you're recommended…",
+    "Preparing the saved website and request key…",
+    "Checking allowance before any new provider call…",
+    "Asking the configured AI providers…",
+    "Saving the audit only after the result is stored…",
   ];
 
   const run = async () => {
-    setStatus("running"); setErr(""); setTick(0);
+    const owner = userId;
+    if (!owner || !inputs.url) return;
+    const settle = (next) => setRunState((cur) => (cur.owner === owner ? { owner, ...next } : cur));
+    const started = startVisibilityAttempt({
+      storage: window.sessionStorage,
+      accountId: owner,
+      inputs,
+      inFlight,
+      memory: attemptRef.current,
+      mint: () => crypto.randomUUID(),
+    });
+    if (!started.accepted) return;
+    attemptRef.current = started.record;
+    setRunState({ owner, status: "running", data: null, err: "" });
+    setTick(0);
+    let settled = false;
     try {
-      const res = await fetch("/api/visibility", {
+      const res = await fetch("/api/visibility/v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: report?.clean }),
+        body: JSON.stringify({ url: inputs.url, idempotencyKey: started.attemptKey }),
       });
-      const d = await res.json();
-      if (!res.ok || d.error) { setErr(d.error || "Check failed."); setStatus("error"); return; }
-      setData(d); setStatus("done");
-    } catch { setErr("Something went wrong. Try again."); setStatus("error"); }
+      const d = await res.json().catch(() => ({}));
+      const outcome = classifyVisibilityResponse({
+        status: res.status,
+        ambiguousBefore: started.ambiguous === true,
+        body: d,
+      });
+      attemptRef.current = finishVisibilityAttempt({
+        storage: window.sessionStorage,
+        accountId: owner,
+        inputs,
+        record: attemptRef.current,
+        outcome,
+      });
+      settled = true;
+      if (res.status === 401 || res.status === 402) setBillingAttempt((a) => a + 1);
+      const customer = visibilityCustomerStatus(d);
+      if (!outcome.clear) {
+        settle({ status: "error", data: null, err: customer.notice });
+        return;
+      }
+      if (!res.ok || d.error) {
+        settle({ status: "error", data: null, err: d.message || d.error || "Check failed." });
+        return;
+      }
+      settle({ status: "done", data: d, err: "" });
+    } catch (error) {
+      if (!settled && attemptRef.current) {
+        attemptRef.current = finishVisibilityAttempt({
+          storage: window.sessionStorage,
+          accountId: owner,
+          inputs,
+          record: attemptRef.current,
+          outcome: classifyVisibilityTransportFailure(error),
+        });
+      }
+      settle({ status: "error", data: null, err: "The check did not finish. Continue the same request. Do not start a new one." });
+    } finally {
+      inFlight.current = false;
+    }
   };
 
   const shell = { borderRadius: 20, padding: 26, marginBottom: 18, border: `1px solid ${V.border}` };
 
-  // ---------- LOCKED (not signed in / not paid / idle) ----------
   if (status === "idle" || status === "error") {
     return (
       <div style={{ ...shell, background: `linear-gradient(135deg, ${V.dark}, #211F45)`, color: "#fff", border: "none" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 11.5, fontWeight: 600, letterSpacing: 0.5, background: "rgba(255,255,255,.12)", padding: "5px 11px", borderRadius: 999, marginBottom: 14 }}>
-          🔒 PRO · AI VISIBILITY
+          PRO · AI VISIBILITY
         </div>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 24, letterSpacing: -0.5, marginBottom: 8, lineHeight: 1.2 }}>
-          Do AI assistants actually recommend you?
+          Do AI assistants mention this site?
         </div>
         <p style={{ fontSize: 14.5, color: "rgba(255,255,255,.8)", lineHeight: 1.5, maxWidth: 520, marginBottom: 18 }}>
-          We ask ChatGPT and Perplexity 5 real buyer questions in your category and measure how often <b>{report?.clean}</b> gets recommended vs your competitors. This is the number that decides whether agents send you sales.
+          This is separate from the technical readiness score. A Pro check asks the configured AI providers about <b>{report?.clean}</b> and saves the audit. It does not promise sales or checkout completion.
         </p>
 
-        {!isSignedIn ? (
-          <SignInButton mode="modal">
-            <button style={ctaBtn(V)}>Sign in to unlock →</button>
+        {billing.state === "signed_out" ? (
+          <SignInButton mode="modal" forceRedirectUrl={returnPath} fallbackRedirectUrl={returnPath}>
+            <button style={ctaBtn(V)}>Sign in to continue →</button>
           </SignInButton>
-        ) : !isPaid ? (
-          <a href="/pricing" style={{ ...ctaBtn(V), display: "inline-block", textDecoration: "none" }}>Upgrade to Pro — ₹499/mo →</a>
+        ) : billing.state === "loading" ? (
+          <button disabled style={ctaBtn(V)}>Checking subscription…</button>
+        ) : billing.state === "error" ? (
+          <button onClick={() => setBillingAttempt((a) => a + 1)} style={ctaBtn(V)}>Retry subscription check</button>
+        ) : !billing.isPaid ? (
+          <a href="/pricing" style={{ ...ctaBtn(V), display: "inline-block", textDecoration: "none" }}>
+            {billing.priceLabel ? `Upgrade to Pro — ${billing.priceLabel} →` : "Upgrade to Pro →"}
+          </a>
         ) : (
-          <button onClick={run} style={ctaBtn(V)}>Run AI visibility check →</button>
+          <button onClick={run} style={ctaBtn(V)}>{pendingKey ? "Continue the same visibility check →" : "Run AI visibility check →"}</button>
         )}
 
+        {pendingKey && <div style={{ color: "#D9FFF4", fontSize: 13, marginTop: 10 }}>An earlier check for this site is still unresolved. The next attempt reuses that request.</div>}
         {err && <div style={{ color: "#FFB4AC", fontSize: 13, marginTop: 10 }}>{err}</div>}
       </div>
     );
   }
 
-  // ---------- RUNNING ----------
   if (status === "running") {
     return (
       <div style={{ ...shell, background: "#fff", textAlign: "center" }}>
-        <div style={{ fontSize: 34, marginBottom: 12 }}>🤖</div>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, marginBottom: 6 }}>Checking your AI visibility…</div>
+        <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, marginBottom: 6 }}>Checking AI visibility…</div>
         <div style={{ fontSize: 14, color: V.muted, minHeight: 22 }}>{steps[tick % steps.length]}</div>
-        <div style={{ fontSize: 12, color: V.muted, marginTop: 14, opacity: 0.7 }}>This takes ~20–30 seconds — we're querying real AI engines.</div>
+        <div style={{ fontSize: 12, color: V.muted, marginTop: 14 }}>Provider calls run only after the request is authorized. A saved audit can be opened later without running them again.</div>
       </div>
     );
   }
 
-  // ---------- DONE ----------
-  const d = data;
+  const d = data || {};
+  const share = d.intelligence?.shareOfVoice?.overall || d.intelligence?.shareOfVoice || {};
+  const mention = share.mentionShare;
+  const recommended = share.recommendationShare;
+  const top3 = share.top3Share;
+  const questions = Array.isArray(d.byQuestion) ? d.byQuestion : [];
+  const competitors = d.intelligence?.competitors?.top || d.intelligence?.competitors?.list || [];
+  const confirmed = d.usage?.billingStatus === "confirmed";
   const bar = (label, val, sub) => (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 5 }}>
         <span style={{ color: V.ink, fontWeight: 500 }}>{label}</span>
-        <span style={{ fontWeight: 700, color: sovColor(val) }}>{val}%</span>
+        <span style={{ fontWeight: 700, color: val == null ? V.muted : sovColor(val) }}>{val == null ? "—" : `${val}%`}</span>
       </div>
       <div style={{ height: 8, borderRadius: 5, background: V.border, overflow: "hidden" }}>
-        <div style={{ width: `${val}%`, height: "100%", background: sovColor(val), borderRadius: 5, transition: "width .8s ease" }} />
+        <div style={{ width: `${Number(val) || 0}%`, height: "100%", background: sovColor(Number(val) || 0), borderRadius: 5 }} />
       </div>
       {sub && <div style={{ fontSize: 11.5, color: V.muted, marginTop: 4 }}>{sub}</div>}
     </div>
@@ -557,50 +772,79 @@ function AIVisibility({ report }) {
     <div style={{ ...shell, background: "#fff" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
         <div>
-          <div style={{ fontSize: 11.5, fontWeight: 600, color: V.violet, letterSpacing: 0.5 }}>AI VISIBILITY · {d.category || "your category"}</div>
-          <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4 }}>{d.brand}</div>
-        </div>
-        <div style={{ textAlign: "center" }}>
-          <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 38, lineHeight: 1, color: sovColor(d.overall) }}>{d.overall}<span style={{ fontSize: 18, color: V.muted }}>%</span></div>
-          <div style={{ fontSize: 11, color: V.muted }}>AI share of voice</div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: V.violet, letterSpacing: 0.5 }}>AI VISIBILITY · {d.category || "saved audit"}</div>
+          <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4 }}>{d.brand || report?.clean}</div>
         </div>
       </div>
-      <p style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 16, lineHeight: 1.35, letterSpacing: -0.2, marginBottom: 18 }}>{d.verdict}</p>
-      {bar("In live AI search (Perplexity)", d.webSoV, "What agents recommend when they search the web right now")}
-      {bar("In AI memory (ChatGPT)", d.memSoV, "What the model recommends from what it already knows")}
-      <div style={{ fontSize: 12, fontWeight: 600, color: V.muted, letterSpacing: 0.4, margin: "18px 0 10px" }}>THE {d.queriesRun} BUYER QUESTIONS WE ASKED</div>
-      <div style={{ display: "grid", gap: 8, marginBottom: 18 }}>
-        {(d.perQuery || []).map((q, i) => {
-          const hit = q.webMentioned || q.memMentioned;
-          return (
-            <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: hit ? "#EAFBF4" : "#FFF3F1", border: `1px solid ${hit ? "#CFF3E6" : "#FFD9D3"}`, borderRadius: 11, padding: "10px 13px" }}>
-              <span style={{ fontSize: 13.5, color: V.ink }}>"{q.query}"</span>
-              <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", color: hit ? V.teal : V.coral }}>{hit ? "✓ mentioned" : "✕ skipped"}</span>
-            </div>
-          );
-        })}
+      {bar("Mention share", mention, "Share of successful provider answers that mention the brand.")}
+      {bar("Recommendation share", recommended, "Share of successful answers that recommend the brand.")}
+      {bar("Top-3 share", top3, "Share of successful answers that place the brand in the top 3.")}
+      <div style={{ fontSize: 13, color: confirmed ? V.teal : V.amber, marginTop: 8 }}>
+        {confirmed ? "Charge confirmed and the audit is saved." : (d.usage?.notice || "Open the dashboard to review the saved audit. Do not start a new request if this one is unresolved.")}
       </div>
-      {d.topCompetitors && d.topCompetitors.length > 0 && (
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 600, color: V.muted, letterSpacing: 0.4, marginBottom: 8 }}>AI RECOMMENDED THESE INSTEAD</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {d.topCompetitors.map((c) => (
-              <span key={c.name} style={{ fontSize: 13, fontWeight: 500, background: "#F3F3FA", border: `1px solid ${V.border}`, borderRadius: 999, padding: "6px 12px", color: V.ink }}>
-                {c.name} <span style={{ color: V.muted, fontSize: 11 }}>×{c.hits}</span>
-              </span>
-            ))}
-          </div>
+      {questions.length > 0 && (
+        <div style={{ display: "grid", gap: 8, margin: "16px 0" }}>
+          {questions.map((q) => (
+            <div key={q.query} style={{ fontSize: 13.5, color: V.ink, background: "#F7F7FC", borderRadius: 11, padding: "10px 13px" }}>&quot;{q.query}&quot;</div>
+          ))}
         </div>
       )}
-      <button onClick={() => { setStatus("idle"); setData(null); }} style={{ marginTop: 18, background: "none", border: `1.5px solid ${V.border}`, borderRadius: 10, padding: "9px 16px", cursor: "pointer", fontWeight: 600, fontSize: 13.5, color: V.ink }}>
-        Run again
-      </button>
+      {competitors.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {competitors.slice(0, 5).map((c) => (
+            <span key={c.name} style={{ fontSize: 13, background: "#F3F3FA", border: `1px solid ${V.border}`, borderRadius: 999, padding: "6px 12px", color: V.ink }}>{c.name}</span>
+          ))}
+        </div>
+      )}
+      {d.persistence?.auditId && (
+        <a href="/dashboard" style={{ display: "inline-block", marginTop: 16, fontWeight: 700, color: V.violetDeep }}>Open the saved audit</a>
+      )}
     </div>
   );
 }
 
 function ctaBtn(V) {
   return { padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: V.violetDeep, background: "#fff" };
+}
+function ReportEmailRequest({ report }) {
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState("idle");
+  const submit = async () => {
+    if (!email.trim()) return;
+    setState("saving");
+    try {
+      const res = await fetch("/api/lead/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          url: report?.evidence?.scannedUrl || (report?.clean ? `https://${report.clean}` : ""),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setState(res.ok && data.ok ? "done" : "error");
+    } catch {
+      setState("error");
+    }
+  };
+  if (state === "done") {
+    return (
+      <div style={{ background: "#EAFBF4", border: "1px solid #CFF3E6", borderRadius: 16, padding: 20, textAlign: "center", color: "#0FB88E", fontWeight: 600 }}>
+        Check your inbox for a verification link. The technical report is emailed only after you confirm.
+      </div>
+    );
+  }
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E7E8F3", borderRadius: 16, padding: 20 }}>
+      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>Email me this technical report</div>
+      <div style={{ fontSize: 13, color: "#5B5B78", marginBottom: 10 }}>We send a confirmation link first. The report stays on this page either way.</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for the technical report" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
+        <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Email me this technical report"}</button>
+      </div>
+      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t send the verification link. Check the email and retry.</div>}
+    </div>
+  );
 }
 function EmailCapture({ source, report }) {
   const [email, setEmail] = useState("");
@@ -621,18 +865,18 @@ function EmailCapture({ source, report }) {
   if (state === "done") {
     return (
       <div style={{ background: "#EAFBF4", border: "1px solid #CFF3E6", borderRadius: 16, padding: 20, textAlign: "center", color: "#0FB88E", fontWeight: 600 }}>
-        ✓ Done — we'll email your full report and weekly agent-tracking.
+        ✓ Thanks — your contact request was received. Your scan results are available on this page.
       </div>
     );
   }
   return (
     <div style={{ background: "#fff", border: "1px solid #E7E8F3", borderRadius: 16, padding: 20 }}>
-      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>📧 Get your full report + weekly agent-tracking</div>
+      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>📧 Request a follow-up about your scan</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Send it"}</button>
       </div>
-      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn't save — check the email and retry.</div>}
+      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t save — check the email and retry.</div>}
     </div>
   );
 }

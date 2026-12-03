@@ -1,0 +1,144 @@
+name: Billing and Visibility Safety Tests
+
+on:
+  pull_request:
+    paths:
+      - "lib/billing/**"
+      - "lib/visibility/**"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/**"
+      - "package.json"
+      - "package-lock.json"
+      - "lib/testing/**"
+      - "lib/db/**"
+      - "lib/dashboard/**"
+      - "lib/monitoring/**"
+      - "lib/api/**"
+      - "lib/scan/**"
+      - "lib/ai/**"
+      - ".github/workflows/billing-visibility-safety.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safety-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          DIRECT_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+        run: npx prisma validate
+      - name: Billing and visibility regression tests
+        run: node --test lib/billing/__tests__/client-view.test.js lib/billing/__tests__/visibility-operation.test.js lib/billing/__tests__/visibility-usage-session.test.js lib/billing/__tests__/visibility-recovery.test.js lib/billing/__tests__/visibility-recovery-decision.test.js lib/billing/__tests__/visibility-recovery-authorized.test.js lib/billing/__tests__/visibility-recovery-session.test.js lib/billing/__tests__/visibility-recovery-rbac.test.js lib/billing/__tests__/visibility-recovery-clerk.test.js lib/billing/__tests__/visibility-recovery-policy-store.test.js lib/billing/__tests__/visibility-recovery-grant-admin.test.js lib/billing/__tests__/visibility-recovery-grant-session.test.js lib/billing/__tests__/visibility-recovery-grant-session-adversarial.test.js lib/billing/__tests__/visibility-recovery-grant-clerk.test.js lib/billing/__tests__/visibility-recovery-operator-policy.test.js lib/billing/__tests__/visibility-recovery-admin.test.js lib/billing/__tests__/visibility-recovery-history.test.js lib/visibility/__tests__/visibility.test.js
+      - name: Offline test suite and preflight
+        run: npm test
+      - name: Exported HTTP route-handler tests
+        run: node --import ./lib/testing/register-next-route-loader.mjs --test lib/api/__tests__/customer-next-routes.test.mjs
+      - name: Production build
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@127.0.0.1:1/placeholder
+          DIRECT_URL: postgresql://placeholder:placeholder@127.0.0.1:1/placeholder
+        run: npm run build
+
+  disposable-postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: ci_bootstrap
+          POSTGRES_PASSWORD: ci_bootstrap_only
+          POSTGRES_DB: agenticaso_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_bootstrap -d agenticaso_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Review migration ownership safety
+        run: node lib/db/migration-safety-gate.mjs --migrations
+      - name: Create the nonprivileged application role
+        env:
+          RC1_CI_BOOTSTRAP_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+          RC1_CI_APP_PASSWORD: ci_app_only
+        run: node lib/testing/ci-postgres-bootstrap.mjs --init-role
+      - name: Apply migrations to disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+          DIRECT_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+        run: npx prisma migrate deploy
+      - name: Grant the application role and install the rate-limit probe
+        env:
+          RC1_CI_BOOTSTRAP_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+          RC1_CI_APP_PASSWORD: ci_app_only
+        run: node lib/testing/ci-postgres-bootstrap.mjs --grant-app
+      - name: Verify protected PostgreSQL catalog
+        env:
+          DATABASE_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+          DIRECT_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+        run: node lib/db/migration-safety-gate.mjs --catalog
+      - name: Read the disposable server address
+        id: server
+        env:
+          RC1_CI_BOOTSTRAP_URL: postgresql://ci_bootstrap:ci_bootstrap_only@127.0.0.1:5432/agenticaso_ci
+        run: echo "addr=$(node lib/testing/ci-postgres-bootstrap.mjs --print-server-addr)" >> "$GITHUB_OUTPUT"
+      - name: Run disposable PostgreSQL integration suites
+        env:
+          RC1_CI_DATABASE_URL: postgresql://ci:ci_app_only@127.0.0.1:5432/agenticaso_ci?connection_limit=1
+          RC1_CI_SERVICE_ADDR: ${{ steps.server.outputs.addr }}
+          RC1_RUN_TECHNICAL_REPORT_POSTGRES: "1"
+          RC1_RUN_MIGRATION_25: "1"
+          RC1_MIGRATION_25_APPLIED: "1"
+          RC1_RUN_LIFECYCLE_POSTGRES: "1"
+          RC1_LIFECYCLE_EVIDENCE_DIR: ${{ runner.temp }}/rc1-lifecycle-evidence
+          RC1_MIGRATION_EVIDENCE_DIR: ${{ runner.temp }}/rc1-migration-evidence
+          DATABASE_URL: ""
+          DIRECT_URL: ""
+          RC1_CI_BOOTSTRAP_URL: ""
+          AI_PROVIDER_EXECUTION: ""
+          RC1_FAKE_PROVIDER_ONLY: ""
+          GEMINI_API_KEY: ""
+          OPENAI_API_KEY: ""
+          AICREDITS_API_KEY: ""
+          RESEND_API_KEY: ""
+        run: node --test --test-concurrency=1 lib/db/__tests__/website-capacity-migration.postgres.integration.mjs lib/db/__tests__/website-capacity-lifecycle.postgres.integration.mjs lib/technical-report/__tests__/technical-report.postgres.integration.mjs lib/db/__tests__/visibility-durable.postgres.integration.mjs lib/billing/__tests__/visibility-postgres.test.js lib/db/__tests__/persistence.postgres.integration.mjs lib/dashboard/__tests__/customer-postgres.integration.mjs lib/monitoring/__tests__/monitoring-execution.postgres.integration.mjs lib/monitoring/__tests__/monitoring-reconciliation.postgres.integration.mjs lib/monitoring/__tests__/monitoring-claim.postgres.integration.mjs lib/ai/__tests__/provider-budget-rc1.postgres.integration.mjs lib/api/__tests__/request-rate-limit.postgres.integration.mjs lib/api/__tests__/rate-limit-cleanup.postgres.integration.mjs lib/scan/__tests__/report-email.postgres.integration.mjs lib/billing/__tests__/usage-period-timestamp.postgres.integration.mjs
+      - name: Verify migration 23 record
+        env:
+          RC1_RUN_MIGRATION_ROLLBACK: "1"
+          RC1_CI_DATABASE_URL: postgresql://ci:ci_app_only@127.0.0.1:5432/agenticaso_ci?connection_limit=1
+          RC1_CI_SERVICE_ADDR: ${{ steps.server.outputs.addr }}
+          DATABASE_URL: ""
+          DIRECT_URL: ""
+          RC1_CI_BOOTSTRAP_URL: ""
+          AI_PROVIDER_EXECUTION: ""
+          GEMINI_API_KEY: ""
+          OPENAI_API_KEY: ""
+          AICREDITS_API_KEY: ""
+          RESEND_API_KEY: ""
+        run: node --test --test-concurrency=1 lib/db/__tests__/visibility-migration-rollback.postgres.mjs
+# CI verification for MCP integration branch

@@ -1,3 +1,4 @@
+import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { getPrisma, isDatabaseConfigured } from "@/lib/db/prisma.js";
@@ -10,7 +11,9 @@ export const runtime = "nodejs";
  * Records chatgpt_plugin_cta_click only. The body is ignored.
  * Failure still returns ok so the ChatGPT link is unaffected.
  */
-export async function POST() {
+export async function POST(request) {
+  const rejected = await rejectUntrustedSessionMutation(request);
+  if (rejected) return rejected;
   let userId = null;
   try {
     const session = await auth();
