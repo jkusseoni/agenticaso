@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
-import { buildDashboardView } from "@/lib/dashboard";
+import { buildDashboardView, mapTechnicalReadinessReport } from "@/lib/dashboard";
 import { C, DISPLAY, BODY, formatDate } from "@/lib/dashboard/theme";
 import {
   ScoreCard,
@@ -21,11 +22,30 @@ import {
   BillingUsageCard,
 } from "@/components/agentic";
 import { SiteFooter } from "@/components/site-footer";
+import {
+  classifyRunResponse,
+  classifyTransportFailure,
+  finishRunAttempt,
+  loadPendingAttempt,
+  startRunAttempt,
+} from "@/lib/monitoring/attempt-key";
+import { shouldClearPendingAttempt } from "@/lib/monitoring/customer-status";
+import {
+  classifyVisibilityResponse,
+  classifyVisibilityTransportFailure,
+  finishVisibilityAttempt,
+  loadPendingVisibilityAttempt,
+  startVisibilityAttempt,
+  visibilityCustomerStatus,
+} from "@/lib/billing/visibility-attempt";
 
 export default function DashboardPage() {
-  const { isSignedIn, isLoaded: authLoaded } = useAuth();
+  const { isSignedIn, isLoaded: authLoaded, userId } = useAuth();
   const { isLoaded: userLoaded } = useUser();
   const [billing, setBilling] = useState(null);
+  const [technicalReports, setTechnicalReports] = useState([]);
+  const [technicalReport, setTechnicalReport] = useState(null);
+  const [technicalStatus, setTechnicalStatus] = useState("unknown");
   const isPaid = billing?.isPaid === true;
 
   const [phase, setPhase] = useState("loading"); // loading | ready | error | scanning
@@ -184,8 +204,43 @@ export default function DashboardPage() {
     }
   };
 
+  const runAttempt = useRef(null);
+  const runInFlight = useRef(false);
+  const [attemptStatus, setAttemptStatus] = useState(null);
+  useEffect(() => {
+    if (!userId || !monitoring?.id || typeof window === "undefined") return undefined;
+    const stored = loadPendingAttempt(window.sessionStorage, userId, monitoring.id);
+    if (stored) runAttempt.current = { ...stored, accountId: userId, monitoringId: monitoring.id };
+    if (!stored?.attemptKey) return undefined;
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/monitoring/${monitoring.id}?attemptKey=${encodeURIComponent(stored.attemptKey)}`);
+      const data = await res.json().catch(() => ({}));
+      if (cancelled) return;
+      const lookedUp = res.ok ? data.attempt : null;
+      if (lookedUp?.identified !== true) {
+        setAttemptStatus({ monitoringId: monitoring.id, identified: false });
+        return;
+      }
+      setAttemptStatus({ ...lookedUp, monitoringId: monitoring.id });
+      if (shouldClearPendingAttempt({ pendingKey: stored.attemptKey, lookedUpAttempt: lookedUp })) {
+        finishRunAttempt({
+          storage: window.sessionStorage,
+          accountId: userId,
+          monitoringId: monitoring.id,
+          record: { ...stored, accountId: userId, monitoringId: monitoring.id },
+          outcome: { clear: true },
+        });
+        runAttempt.current = null;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [userId, monitoring?.id]);
   const patchMonitoring = async (body) => {
-    if (!monitoring?.id) return;
+    if (!monitoring?.id) {
+      if (body.action === "run_now") runInFlight.current = false;
+      return;
+    }
     setMonitoringBusy(true);
     setError("");
     try {
@@ -195,12 +250,27 @@ export default function DashboardPage() {
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
+      if (body.action === "run_now") {
+        const outcome = classifyRunResponse({
+          status: res.status,
+          ambiguousBefore: runAttempt.current?.ambiguous === true,
+          body: data,
+        });
+        runAttempt.current = finishRunAttempt({
+          storage: window.sessionStorage,
+          accountId: userId,
+          monitoringId: monitoring.id,
+          record: runAttempt.current,
+          outcome,
+        });
+      }
       if (!res.ok) {
+        const failure = new Error(data.error || data.message || "Monitoring update failed");
+        failure.outcome = { clear: false, ambiguous: true };
         if (data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
           setUpgradeHint(data.message || "Upgrade to unlock more capacity.");
-          throw new Error(data.message || data.error || "Limit reached");
         }
-        throw new Error(data.error || "Monitoring update failed");
+        throw failure;
       }
       setMonitoring(data.monitoring);
       if (body.action === "run_now") {
@@ -208,8 +278,18 @@ export default function DashboardPage() {
         if (data.run?.auditId) await refresh(data.run.auditId);
       }
     } catch (e) {
+      if (body.action === "run_now" && runAttempt.current) {
+        runAttempt.current = finishRunAttempt({
+          storage: window.sessionStorage,
+          accountId: userId,
+          monitoringId: monitoring.id,
+          record: runAttempt.current,
+          outcome: e?.outcome?.clear === true ? e.outcome : classifyTransportFailure(e),
+        });
+      }
       setError(e.message || "Monitoring update failed");
     } finally {
+      if (body.action === "run_now") runInFlight.current = false;
       setMonitoringBusy(false);
     }
   };
@@ -272,6 +352,17 @@ export default function DashboardPage() {
         /* billing optional for dashboard */
       }
       const { audits, dbStatus: db } = await loadList();
+      try {
+        const technicalRes = await fetch("/api/technical-reports?limit=20");
+        const technicalData = await technicalRes.json().catch(() => ({}));
+        if (technicalRes.status === 503) setTechnicalStatus("unavailable");
+        else if (technicalRes.ok) {
+          setTechnicalStatus("ready");
+          setTechnicalReports((technicalData.reports || []).map(mapTechnicalReadinessReport).filter(Boolean));
+        } else setTechnicalStatus("failed");
+      } catch {
+        setTechnicalStatus("unavailable");
+      }
       if (db === "unavailable") {
         setAudit(null);
         setPhase("ready");
@@ -300,8 +391,16 @@ export default function DashboardPage() {
     dbStatus: dbStatus === "unavailable" ? "unavailable" : "ok",
   });
 
+  const visibilityAttempt = useRef(null);
+  const visibilityInFlight = useRef(false);
+  const rescanUrl = audit?.website?.url || audit?.website?.domain || "";
+  const pendingAttemptKey = useSyncExternalStore(
+    () => () => {},
+    () => loadPendingVisibilityAttempt(window.sessionStorage, userId, { url: rescanUrl })?.attemptKey || null,
+    () => null,
+  );
   const rescan = async () => {
-    const url = audit?.website?.url || audit?.website?.domain;
+    const url = rescanUrl;
     if (!url) {
       setError("No website on this audit to re-audit. Run a check from the home page first.");
       return;
@@ -310,27 +409,72 @@ export default function DashboardPage() {
       setError("Re-audit is a Pro feature.");
       return;
     }
+    const inputs = { url };
+    const started = startVisibilityAttempt({
+      storage: typeof window === "undefined" ? null : window.sessionStorage,
+      accountId: userId,
+      inputs,
+      inFlight: visibilityInFlight,
+      memory: visibilityAttempt.current,
+      mint: () => crypto.randomUUID(),
+    });
+    if (!started.accepted) return;
+    visibilityAttempt.current = started.record;
     setPhase("scanning");
     setScanMsg("Re-auditing with multi-AI providers… this can take up to a minute.");
     setError("");
+    let settled = false;
     try {
       const res = await fetch("/api/visibility/v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, idempotencyKey: started.attemptKey }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) throw new Error(data.error || "Re-audit failed");
+      const outcome = classifyVisibilityResponse({
+        status: res.status,
+        ambiguousBefore: started.ambiguous === true,
+        body: data,
+      });
+      visibilityAttempt.current = finishVisibilityAttempt({
+        storage: window.sessionStorage,
+        accountId: userId,
+        inputs,
+        record: visibilityAttempt.current,
+        outcome,
+      });
+      settled = true;
+      const customer = visibilityCustomerStatus(data);
+      if (!outcome.clear) {
+        setScanMsg(customer.notice);
+        setPhase("ready");
+        return;
+      }
+      if (!res.ok || data.error) {
+        if (data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
+          setUpgradeHint(data.message || "Upgrade to Pro to re-audit.");
+        }
+        throw new Error(data.message || data.error || "Re-audit failed");
+      }
       const newId = data.persistence?.auditId || data.audit?.id;
       await refresh(newId);
-      setScanMsg(
-        data.persistence?.saved
-          ? "Re-audit saved. Before/after shows observed change after re-audit."
-          : "Re-audit finished (persistence skipped or failed)."
-      );
+      setScanMsg(customer.billingStatus === "released"
+        ? customer.notice
+        : "Re-audit saved. Before/after shows observed change after re-audit.");
     } catch (e) {
+      if (!settled && visibilityAttempt.current) {
+        visibilityAttempt.current = finishVisibilityAttempt({
+          storage: window.sessionStorage,
+          accountId: userId,
+          inputs,
+          record: visibilityAttempt.current,
+          outcome: classifyVisibilityTransportFailure(e),
+        });
+      }
       setError(e.message || "Rescan failed");
       setPhase("ready");
+    } finally {
+      visibilityInFlight.current = false;
     }
   };
 
@@ -349,10 +493,10 @@ export default function DashboardPage() {
 
       <header style={{ borderBottom: `1px solid ${C.border}`, background: "rgba(245,246,251,.9)", backdropFilter: "blur(8px)", position: "sticky", top: 0, zIndex: 40 }}>
         <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 20px", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-          <a href="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: C.ink }}>
+          <Link href="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: C.ink }}>
             <div style={{ width: 30, height: 30, borderRadius: 8, background: `linear-gradient(135deg,${C.violet},${C.violetDeep})`, display: "grid", placeItems: "center", color: "#fff", fontWeight: 800, fontFamily: DISPLAY }}>a</div>
             <span style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 18 }}>Agenticaso</span>
-          </a>
+          </Link>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <a href="/billing" style={{ fontSize: 14, color: C.muted }}>Billing</a>
             <a href="/pricing" style={{ fontSize: 14, color: C.muted }}>Pricing</a>
@@ -383,12 +527,12 @@ export default function DashboardPage() {
         ) : phase === "scanning" ? (
           <StateBox title="Running multi-AI audit…" sub={scanMsg || "Querying ChatGPT, Perplexity, and Gemini."} />
         ) : view.state === "db_unavailable" ? (
-          <StateBox title="Database unavailable" sub={view.message} action={<a href="/" style={primaryBtn()}>Back to home</a>} />
+          <StateBox title="Database unavailable" sub={view.message} action={<Link href="/" style={primaryBtn()}>Back to home</Link>} />
         ) : view.state === "empty" ? (
           <StateBox
             title="No audits yet"
             sub={view.message}
-            action={<a href="/" style={primaryBtn()}>Run your first agent check →</a>}
+            action={<Link href="/" style={primaryBtn()}>Run your first agent check →</Link>}
           />
         ) : (
           <div className="dash-grid">
@@ -397,7 +541,7 @@ export default function DashboardPage() {
               upgradeHint={
                 upgradeHint ||
                 (billing && !billing.isPaid
-                  ? `Buyer questions capped at ${billing.usage?.buyerQuestions?.limit ?? 5}. Unlock 50 questions + weekly monitoring with Pro.`
+                  ? `Buyer questions are capped at ${billing.usage?.buyerQuestions?.limit ?? 5}. Pro raises the question allowance and can save monitoring for 3 websites. Automatic runs start only after the scheduler is activated.`
                   : "")
               }
             />
@@ -448,7 +592,11 @@ export default function DashboardPage() {
             </section>
 
             {error && <div style={{ color: C.coral, fontSize: 13.5 }}>{error}</div>}
-            {scanMsg && phase === "ready" && <div style={{ color: C.teal, fontSize: 13.5 }}>{scanMsg}</div>}
+            {phase === "ready" && (scanMsg || pendingAttemptKey) && (
+              <div style={{ color: C.teal, fontSize: 13.5 }}>
+                {scanMsg || "A previous re-audit for this site is still unresolved. The next re-audit continues that same request."}
+              </div>
+            )}
             {view.partialProviderFailures && (
               <div style={{ background: "#FFF4DF", border: `1px solid #F5D79A`, borderRadius: 12, padding: "10px 14px", fontSize: 13.5, color: C.ink }}>
                 Some AI providers failed on this audit. Scores use successful providers only.
@@ -478,13 +626,25 @@ export default function DashboardPage() {
             {/* Phase 6 — Monitoring + Alerts */}
             <div className="dash-two">
               <MonitoringStatusCard
-                monitoring={monitoring}
+                monitoring={monitoring ? { ...monitoring, attempt: attemptStatus?.monitoringId === monitoring.id && attemptStatus.identified ? attemptStatus : null } : monitoring}
                 loading={monitoringLoading}
                 busy={monitoringBusy}
                 onEnable={enableMonitoring}
                 onPause={() => patchMonitoring({ action: "pause" })}
                 onResume={() => patchMonitoring({ action: "resume" })}
-                onRunNow={() => patchMonitoring({ action: "run_now" })}
+                onRunNow={() => {
+                  const started = startRunAttempt({
+                    storage: typeof window === "undefined" ? null : window.sessionStorage,
+                    accountId: userId,
+                    monitoringId: monitoring?.id,
+                    inFlight: runInFlight,
+                    memory: runAttempt.current,
+                    mint: () => crypto.randomUUID(),
+                  });
+                  if (!started.accepted) return undefined;
+                  runAttempt.current = started.record;
+                  return patchMonitoring({ action: "run_now", attemptKey: started.attemptKey });
+                }}
               />
               <AlertCenter
                 alerts={alerts}
@@ -556,6 +716,17 @@ export default function DashboardPage() {
               )}
             </section>
 
+            <TechnicalReadiness
+              reports={technicalReports}
+              selected={technicalReport}
+              status={technicalStatus}
+              onSelect={async (id) => {
+                const res = await fetch(`/api/technical-reports/${encodeURIComponent(id)}`);
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) setTechnicalReport(mapTechnicalReadinessReport(data.report));
+              }}
+            />
+
             {/* Audit history */}
             <AuditHistory
               history={view.history}
@@ -575,6 +746,29 @@ export default function DashboardPage() {
       </main>
       <SiteFooter />
     </div>
+  );
+}
+
+function TechnicalReadiness({ reports, selected, status, onSelect }) {
+  return (
+    <section className="card" style={{ marginBottom: 16 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, color: C.muted, marginBottom: 8 }}>TECHNICAL READINESS</div>
+      {status === "unavailable" && <div style={{ color: C.muted, fontSize: 14 }}>Saved technical reports are temporarily unavailable.</div>}
+      {status !== "unavailable" && reports.length === 0 && <div style={{ color: C.muted, fontSize: 14 }}>No saved technical reports yet. A homepage technical scan can be saved after sign-in.</div>}
+      {reports.map((report) => (
+        <button key={report.id} type="button" onClick={() => onSelect(report.id)} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", padding: "8px 0", cursor: "pointer" }}>
+          <strong>{report.sourceUrl}</strong>
+          <span style={{ marginLeft: 8, color: C.muted }}>{report.status === "completed" ? `Score ${report.overallScore}` : report.status}</span>
+        </button>
+      ))}
+      {selected?.status === "completed" && (
+        <div style={{ marginTop: 12, fontSize: 14 }}>
+          <div>Found {selected.foundScore} · Understood {selected.understoodScore} · Recommended {selected.recommendedScore} · Bought {selected.boughtScore}</div>
+          <div style={{ marginTop: 8 }}>{selected.verdict}</div>
+          {(selected.issues || []).slice(0, 5).map((issue) => <div key={issue.id || issue.problem} style={{ color: C.muted }}>{issue.problem || issue.id}</div>)}
+        </div>
+      )}
+    </section>
   );
 }
 

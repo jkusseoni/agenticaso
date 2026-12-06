@@ -1,3 +1,4 @@
+import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { getPrisma, isDatabaseConfigured, assertDb } from "@/lib/db";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
 import {
@@ -5,6 +6,7 @@ import {
   formatPlanPriceLabel,
   PRICING,
   PLAN_IDS,
+  withWorkspaceWriteLock,
 } from "@/lib/billing";
 
 export const runtime = "nodejs";
@@ -56,6 +58,8 @@ export async function GET() {
  */
 export async function POST(req) {
   try {
+    const rejected = await rejectUntrustedSessionMutation(req);
+    if (rejected) return rejected;
     const gate = await requireClerkUser({ withBilling: true });
     if (!gate.ok) return gate.response;
     if (!isDatabaseConfigured()) {
@@ -80,10 +84,10 @@ export async function POST(req) {
 
     await cancelPaddleSubscription(sub.providerSubscriptionId, { effectiveFrom: "next_billing_period" });
 
-    await db.subscription.update({
+    await withWorkspaceWriteLock(db, gate.workspace.id, (tx) => tx.subscription.update({
       where: { workspaceId: gate.workspace.id },
       data: { cancelAtPeriodEnd: true },
-    });
+    }));
 
     return Response.json({
       ok: true,

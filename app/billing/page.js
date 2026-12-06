@@ -7,6 +7,16 @@ import { BillingUsageCard } from "@/components/agentic";
 import { SiteFooter } from "@/components/site-footer";
 import { openPaddleOverlay } from "@/components/billing/paddle-checkout";
 
+async function readBillingStatus(signal) {
+  const res = await fetch("/api/billing/status", { signal });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Failed to load billing");
+  return {
+    billing: data.billing || null,
+    pricing: data.pricing || null,
+  };
+}
+
 export default function BillingPage() {
   const { isSignedIn, isLoaded: authLoaded } = useAuth();
   const { isLoaded: userLoaded } = useUser();
@@ -17,17 +27,31 @@ export default function BillingPage() {
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/billing/status");
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || "Failed to load billing");
-    setBilling(data.billing || null);
-    setPricing(data.pricing || null);
+    const data = await readBillingStatus();
+    setBilling(data.billing);
+    setPricing(data.pricing);
   }, []);
 
   useEffect(() => {
-    if (!authLoaded || !userLoaded || !isSignedIn) return;
-    load().catch((e) => setError(e.message || "Failed to load"));
-  }, [authLoaded, userLoaded, isSignedIn, load]);
+    if (!authLoaded || !userLoaded || !isSignedIn) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    readBillingStatus(controller.signal).then(
+      (data) => {
+        if (!active) return;
+        setBilling(data.billing);
+        setPricing(data.pricing);
+      },
+      (error) => {
+        if (!active || error?.name === "AbortError") return;
+        setError(error?.message || "Failed to load");
+      },
+    );
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [authLoaded, userLoaded, isSignedIn]);
 
   const upgrade = async () => {
     setBusy(true);

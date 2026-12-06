@@ -10,20 +10,20 @@
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:deploy": "node lib/db/migration-safety-gate.mjs --migrations && prisma migrate deploy && node lib/db/migration-safety-gate.mjs --catalog",
     "db:push": "prisma db push",
-    "test": "node --test lib/ai/__tests__/multi-ai.test.js lib/ai/__tests__/intelligence.test.js lib/ai/__tests__/generate-fix.test.js lib/db/__tests__/persistence.test.js lib/dashboard/__tests__/dashboard.test.js lib/ai/diagnosis/__tests__/diagnosis.test.js lib/monitoring/__tests__/monitoring.test.js lib/billing/__tests__/billing.test.js lib/billing/__tests__/phase71.test.js lib/billing/__tests__/entitlement-source.test.js lib/billing/__tests__/paddle.test.js lib/growth/__tests__/funnel.test.js lib/growth/__tests__/wiring.test.js lib/growth/__tests__/admin.test.js lib/site/__tests__/legal-pages.test.js lib/mcp/__tests__/keys.test.js lib/mcp/__tests__/server.test.js lib/mcp/__tests__/tools.test.js lib/mcp/__tests__/visibility-audit.test.js lib/mcp/__tests__/hardening.test.js lib/mcp/__tests__/smoke.test.js lib/billing/__tests__/client-view.test.js lib/visibility/__tests__/visibility.test.js",
+    "test": "node lib/testing/offline-test-preflight.js && node --test lib/ai/__tests__/multi-ai.test.js lib/ai/__tests__/intelligence.test.js lib/ai/__tests__/generate-fix.test.js lib/db/__tests__/persistence.test.js lib/db/__tests__/website-capacity.test.js lib/testing/__tests__/offline-test-preflight.test.js lib/testing/__tests__/client-import-boundary.test.js lib/db/__tests__/migration-safety-gate.test.js lib/db/__tests__/migration-checksum.test.js lib/dashboard/__tests__/dashboard.test.js lib/ai/diagnosis/__tests__/diagnosis.test.js lib/monitoring/__tests__/monitoring.test.js lib/monitoring/__tests__/attempt-key.test.mjs lib/monitoring/__tests__/attempt-identity.test.mjs lib/monitoring/__tests__/reconciliation.test.js lib/monitoring/__tests__/reconciliation-request.test.js lib/billing/__tests__/billing.test.js lib/billing/__tests__/phase71.test.js lib/billing/__tests__/entitlement-source.test.js lib/billing/__tests__/paddle.test.js lib/growth/__tests__/funnel.test.js lib/growth/__tests__/wiring.test.js lib/growth/__tests__/admin.test.js lib/site/__tests__/legal-pages.test.js lib/mcp/__tests__/keys.test.js lib/mcp/__tests__/server.test.js lib/mcp/__tests__/tools.test.js lib/mcp/__tests__/visibility-audit.test.js lib/mcp/__tests__/hardening.test.js lib/mcp/__tests__/smoke.test.js lib/billing/__tests__/client-view.test.js lib/visibility/__tests__/visibility.test.js lib/scan/__tests__/public-guard.test.js lib/scan/__tests__/report.test.js lib/scan/__tests__/robots-redirect.test.js lib/scan/__tests__/saas-classification.test.js lib/scan/__tests__/safe-fetch.test.js lib/scan/__tests__/store-url.test.js lib/scan/__tests__/scan-report.test.js lib/ai/__tests__/provider-budget.test.mjs lib/ai/__tests__/provider-call-sites.test.mjs lib/ai/__tests__/visibility-execution-gate.test.mjs lib/ai/__tests__/site-signals.test.mjs lib/monitoring/__tests__/monitoring-budget.test.js lib/monitoring/__tests__/monitoring-cron.test.js lib/monitoring/__tests__/monitoring-execution.test.js lib/scan/__tests__/lead-notify.test.js lib/scan/__tests__/report-email.test.js lib/scan/__tests__/lead-verify.test.js lib/api/__tests__/request-rate-limit.test.js lib/api/__tests__/durable-rate-limit.test.js lib/monitoring/__tests__/monitoring-api.test.js lib/monitoring/__tests__/operator-inspection.test.js lib/billing/__tests__/visibility-durable.test.js lib/billing/__tests__/visibility-attempt.test.js lib/billing/__tests__/customer-capacity-integration.test.js lib/dashboard/__tests__/customer-api.test.js lib/api/__tests__/visibility-v2-route.test.js lib/api/__tests__/session-mutation.test.js lib/config/__tests__/environment-contract.test.js lib/testing/__tests__/rc1-ci-postgres-target.test.js lib/testing/__tests__/rc1-auth-rehearsal-target.test.js lib/testing/__tests__/rc1-p0-fixture-cleanup.test.mjs lib/scan/__tests__/technical-report-schema.test.js lib/technical-report/__tests__/technical-report.test.js",
     "typecheck": "node -e \"console.log('No TypeScript in this project (JS + JSDoc). Skipping tsc.')\""
   },
   "dependencies": {
     "@clerk/nextjs": "^7.6.4",
     "@google/genai": "^2.16.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@paddle/paddle-js": "^1.6.5",
     "@paddle/paddle-node-sdk": "^3.10.0",
     "@prisma/client": "^6.19.3",
     "@vercel/analytics": "^2.0.1",
-    "next": "16.2.12",
+    "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^6.18.1"
@@ -32,5 +32,11 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
     "prisma": "^6.19.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   }
 }

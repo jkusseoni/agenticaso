@@ -1,3 +1,4 @@
+import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { getPrisma, isDatabaseConfigured, assertDb } from "@/lib/db";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
 import { isMcpEnabled, mcpKeysPrecheck, revokeApiKey } from "@/lib/mcp";
@@ -7,8 +8,10 @@ export const runtime = "nodejs";
 /**
  * DELETE /api/mcp/keys/:id — revoke an owned key (idempotent).
  */
-export async function DELETE(_req, ctx) {
+export async function DELETE(request, ctx) {
   try {
+    const rejected = await rejectUntrustedSessionMutation(request, { allowEmpty: true });
+    if (rejected) return rejected;
     if (!isMcpEnabled()) {
       return Response.json({ error: "Not found." }, { status: 404 });
     }

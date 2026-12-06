@@ -19,15 +19,15 @@ const BODY = "'Inter', system-ui, sans-serif";
 const FEATURES = [
   "Multi-AI visibility — ChatGPT, Perplexity & Gemini",
   "Up to 50 buyer questions per audit",
-  "Weekly monitoring on 3 websites",
+  "Monitoring for 3 websites. A saved weekly or monthly schedule runs automatically only after the scheduler is activated",
   "Advanced competitors + diagnosis & fixes",
   "Unlimited audit history + exports",
   "Priority email support",
 ];
 
 const FAQS = [
-  { q: "What is AI visibility?", a: "It's whether AI assistants like ChatGPT and Perplexity recommend your store when a shopper asks them to buy. We measure it by asking real buyer questions and checking if your brand shows up." },
-  { q: "How is this different from SEO?", a: "SEO gets you ranked on Google. AI visibility gets you recommended by the AI agents your customers increasingly shop through. Different game, different optimization." },
+  { q: "What is AI visibility?", a: "A paid audit asks the configured AI providers a set of buyer questions and records whether your brand is mentioned, recommended, or placed in the top three. It is separate from the free technical readiness scan, and it does not guarantee a recommendation." },
+  { q: "How is this different from SEO?", a: "SEO is about search-engine ranking. AI visibility measures what the configured assistants say in a saved audit. A technical readiness score is a third, separate check of page signals." },
   { q: "Can I cancel anytime?", a: "Yes. It's a monthly plan — cancel whenever you want, no lock-in. Your historical audits stay after downgrade." },
   { q: "How soon does it activate?", a: "Pro activates only after a verified successful payment. Signing in or verifying your email does not unlock Pro." },
 ];
