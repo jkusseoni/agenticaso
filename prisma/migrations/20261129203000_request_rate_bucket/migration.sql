@@ -1,6 +1,6 @@
 -- Durable public request counters. Additive only.
 -- keyHash stores a SHA-256 digest. This table has no foreign keys
--- and does not alter MCP, billing, or funnel tables.
+-- and does not alter MCP, billing, or report-email tables.
 
 CREATE TABLE "RequestRateBucket" (
     "id" TEXT NOT NULL,

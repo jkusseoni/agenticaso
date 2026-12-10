@@ -388,7 +388,7 @@ model McpRateBucket {
 /// Durable per-IP and per-user request counters (hourly UTC windows).
 /// keyHash is a SHA-256 digest. No raw IP is stored. No foreign keys.
 model RequestRateBucket {
-  id          String   @id
+  id          String   @id @default(cuid())
   keyHash     String
   action      String
   windowStart DateTime
