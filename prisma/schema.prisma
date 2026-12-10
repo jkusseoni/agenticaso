@@ -384,3 +384,17 @@ model McpRateBucket {
   @@unique([workspaceId, action, windowStart])
   @@index([workspaceId, action])
 }
+
+/// Durable per-IP and per-user request counters (hourly UTC windows).
+/// keyHash is a SHA-256 digest. No raw IP is stored. No foreign keys.
+model RequestRateBucket {
+  id          String   @id
+  keyHash     String
+  action      String
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([keyHash, action, windowStart])
+  @@index([windowStart])
+}

@@ -1,9 +1,17 @@
 // app/api/visibility/route.js
-// Engine 2 — now gated by Clerk login + a `paid` flag in the user's public
-// metadata (set it manually in the Clerk dashboard after a Razorpay payment).
-// Everything else (site identify → 5 queries → Perplexity + GPT → SoV) is unchanged.
+// Engine 2 — gated by Clerk login + a `paid` flag in public metadata.
+// Page fetch is SSRF-guarded. The per-user limit is stored in Postgres
+// (RequestRateBucket), keyed on the user id so rotating domains does not reset it.
 
 import { auth, clerkClient } from "@clerk/nextjs/server";
+import { getPrisma } from "../../../lib/db/prisma.js";
+import {
+  VISIBILITY_PER_HOUR,
+  consumeHashedRateLimit,
+  visibilityUserIdentity,
+} from "../../../lib/api/request-rate-limit.js";
+import { clipText, parseVisibilityBody, readCappedJson, PUBLIC_BODY_MAX_BYTES } from "../../../lib/http/read-json.js";
+import { parsePublicHttpUrl, safeFetchText } from "../../../lib/scan/safe-fetch.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,14 +23,6 @@ const GEN_MODEL = "openai/gpt-4o-mini";
 const SEARCH_MODEL = "perplexity/sonar";
 const REASON_MODEL = "openai/gpt-4o-mini";
 const UA = "Mozilla/5.0 (compatible; AgenticasoBot/1.0; +https://agenticaso.com/bot)";
-
-const HITS = new Map();
-function rateLimited(key, maxPerHour = 20) {
-  const now = Date.now();
-  const arr = (HITS.get(key) || []).filter((t) => now - t < 3600_000);
-  arr.push(now); HITS.set(key, arr);
-  return arr.length > maxPerHour;
-}
 
 async function chat(model, messages, { web = false } = {}) {
   const res = await fetch(`${BASE}/chat/completions`, {
@@ -37,17 +37,19 @@ async function chat(model, messages, { web = false } = {}) {
 
 async function siteSignals(url) {
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000);
-    const res = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "User-Agent": UA } });
-    clearTimeout(t);
-    const html = await res.text();
+    const res = await safeFetchText(url, {
+      timeoutMs: 8000,
+      maxBytes: 512 * 1024,
+      headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5" },
+    });
+    const html = res.text || "";
     const pick = (re) => (html.match(re)?.[1] || "").replace(/\s+/g, " ").trim().slice(0, 300);
     const title = pick(/<title[^>]*>([^<]+)<\/title>/i);
     const desc = pick(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)/i);
     const ogTitle = pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)/i);
     const ogDesc = pick(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)/i);
     const h1 = pick(/<h1[^>]*>([\s\S]*?)<\/h1>/i).replace(/<[^>]+>/g, "");
+    if (!res.ok) return { ok: false };
     const bodyText = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200);
     return { title, desc: desc || ogDesc, ogTitle, h1, bodyText, ok: true };
   } catch { return { ok: false }; }
@@ -79,14 +81,28 @@ export async function POST(req) {
     const isPaid = user?.publicMetadata?.paid === true;
     if (!isPaid) return Response.json({ error: "This is a Pro feature. Upgrade to unlock AI-visibility checks.", upgrade: true }, { status: 402 });
 
-    const body = await req.json().catch(() => ({}));
-    const domainRaw = String(body.url || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
-    const domain = domainRaw.replace(/^www\./, "");
-    if (!domain.includes(".")) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
-    if (rateLimited(`${userId}:${domain}`, 20)) return Response.json({ error: "Rate limit hit — try later." }, { status: 429 });
+    const capped = await readCappedJson(req, PUBLIC_BODY_MAX_BYTES);
+    if (capped.error === "too_large") return Response.json({ error: "Request body too large." }, { status: 413 });
+    if (capped.error) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
+    const parsed = parseVisibilityBody(capped.text);
+    if (parsed.error) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
+    const pageUrl = parsePublicHttpUrl(parsed.body.url);
+    if (!pageUrl) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
+    const domain = pageUrl.hostname.replace(/^www\./i, "");
 
-    const siteUrl = /^https?:\/\//.test(body.url) ? body.url : `https://${domain}`;
-    const sig = await siteSignals(siteUrl);
+    const rate = await consumeHashedRateLimit(getPrisma(), {
+      identity: visibilityUserIdentity(userId),
+      action: "visibility_user",
+      limit: VISIBILITY_PER_HOUR,
+    });
+    if (!rate.ok) {
+      return Response.json(
+        { error: rate.unavailable ? "Visibility check is temporarily unavailable." : "Rate limit hit — try later." },
+        { status: rate.unavailable ? 503 : 429 }
+      );
+    }
+
+    const sig = await siteSignals(pageUrl.href);
     const contentBlob = sig.ok
       ? `Title: ${sig.title}\nOG Title: ${sig.ogTitle}\nDescription: ${sig.desc}\nH1: ${sig.h1}\nPage text: ${sig.bodyText}`
       : `(could not fetch site; only the domain is known: ${domain})`;
@@ -98,7 +114,7 @@ export async function POST(req) {
     let info = { brand: domain.split(".")[0], category: "", whatTheySell: "", isEcommerce: true };
     try { const raw = await chat(GEN_MODEL, idPrompt); info = { ...info, ...JSON.parse(raw.replace(/```json|```/g, "").trim()) }; } catch {}
 
-    const brand = body.brand || info.brand || domain.split(".")[0];
+    const brand = parsed.body.brand || clipText(info.brand, 80) || domain.split(".")[0];
     const category = info.category || "";
 
     const genPrompt = [

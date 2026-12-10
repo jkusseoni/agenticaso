@@ -303,7 +303,8 @@ function Scanning({ step, clean }) {
 }
 
 function Report({ report, reset }) {
-  const { total, gap, revenue, findings, verdict, clean } = report;
+  const { total, gap, findings, verdict, clean } = report;
+  const gapLabel = Number.isFinite(gap) ? `−${gap}` : "—";
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -312,9 +313,11 @@ function Report({ report, reset }) {
           <div style={{ fontSize: 12, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 6 }}>AGENT-READINESS · {clean}</div>
           <p style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 20, lineHeight: 1.3, margin: "0 0 14px", letterSpacing: -0.3 }}>{verdict}</p>
           <div style={{ display: "flex", gap: 22, justifyContent: "center", flexWrap: "wrap" }}>
-            <Stat label="Behind top competitor" value={`−${gap}%`} color={C.coral} />
-            <Stat label="Monthly revenue at risk" value={`₹${revenue}K`} color={C.violetDeep} />
+            <Stat label="Points behind a reference score of 88" value={gapLabel} color={C.coral} />
           </div>
+          <p style={{ fontSize: 12.5, color: C.muted, margin: "12px 0 0", lineHeight: 1.45 }}>
+            This gap is a score difference, not a revenue estimate.
+          </p>
         </div>
       </div>
 
