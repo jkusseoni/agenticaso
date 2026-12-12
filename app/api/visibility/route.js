@@ -1,9 +1,11 @@
 // app/api/visibility/route.js
-// Engine 2 — gated by Clerk login + a `paid` flag in public metadata.
+// Engine 2 — gated by server-side billing entitlements (Paddle subscription).
+// Clerk authenticates identity only. Client paid flags are never admission.
+// Bounded body/URL checks run before database-backed billing work.
 // Page fetch is SSRF-guarded. The per-user limit is stored in Postgres
 // (RequestRateBucket), keyed on the user id so rotating domains does not reset it.
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { requireClerkUser } from "../../../lib/db/auth-gate.js";
 import { getPrisma } from "../../../lib/db/prisma.js";
 import {
   VISIBILITY_PER_HOUR,
@@ -16,8 +18,18 @@ import { parsePublicHttpUrl, safeFetchText } from "../../../lib/scan/safe-fetch.
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const BASE = process.env.AICREDITS_BASE_URL;
-const KEY = process.env.AICREDITS_API_KEY;
+/** Test seam: optional crawl/chat replacements. Production POST contract is unchanged. */
+export const visibilityIo = {
+  crawl: null,
+  chat: null,
+};
+
+function creditsConfig() {
+  return {
+    base: process.env.AICREDITS_BASE_URL,
+    key: process.env.AICREDITS_API_KEY,
+  };
+}
 
 const GEN_MODEL = "openai/gpt-4o-mini";
 const SEARCH_MODEL = "perplexity/sonar";
@@ -25,9 +37,13 @@ const REASON_MODEL = "openai/gpt-4o-mini";
 const UA = "Mozilla/5.0 (compatible; AgenticasoBot/1.0; +https://agenticaso.com/bot)";
 
 async function chat(model, messages, { web = false } = {}) {
-  const res = await fetch(`${BASE}/chat/completions`, {
+  if (typeof visibilityIo.chat === "function") {
+    return visibilityIo.chat(model, messages, { web });
+  }
+  const { base, key } = creditsConfig();
+  const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, messages, temperature: web ? 0.2 : 0.3, max_tokens: 700 }),
   });
   if (!res.ok) { const t = await res.text().catch(() => ""); throw new Error(`${model} ${res.status}: ${t.slice(0, 200)}`); }
@@ -36,6 +52,9 @@ async function chat(model, messages, { web = false } = {}) {
 }
 
 async function siteSignals(url) {
+  if (typeof visibilityIo.crawl === "function") {
+    return visibilityIo.crawl(url);
+  }
   try {
     const res = await safeFetchText(url, {
       timeoutMs: 8000,
@@ -71,16 +90,6 @@ function extractCompetitors(answer, brand) {
 
 export async function POST(req) {
   try {
-    if (!BASE || !KEY) return Response.json({ error: "Server not configured." }, { status: 500 });
-
-    // ---- GATE: must be logged in AND paid ----
-    const { userId } = await auth();
-    if (!userId) return Response.json({ error: "Please sign in to run an AI-visibility check." }, { status: 401 });
-    const client = await clerkClient();
-    const user = await client.users.getUser(userId);
-    const isPaid = user?.publicMetadata?.paid === true;
-    if (!isPaid) return Response.json({ error: "This is a Pro feature. Upgrade to unlock AI-visibility checks.", upgrade: true }, { status: 402 });
-
     const capped = await readCappedJson(req, PUBLIC_BODY_MAX_BYTES);
     if (capped.error === "too_large") return Response.json({ error: "Request body too large." }, { status: 413 });
     if (capped.error) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
@@ -90,8 +99,14 @@ export async function POST(req) {
     if (!pageUrl) return Response.json({ error: "Send a valid store URL." }, { status: 422 });
     const domain = pageUrl.hostname.replace(/^www\./i, "");
 
+    const gate = await requireClerkUser({ requirePaid: true, withBilling: true });
+    if (!gate.ok) return gate.response;
+
+    const { base, key } = creditsConfig();
+    if (!base || !key) return Response.json({ error: "Server not configured." }, { status: 500 });
+
     const rate = await consumeHashedRateLimit(getPrisma(), {
-      identity: visibilityUserIdentity(userId),
+      identity: visibilityUserIdentity(gate.userId),
       action: "visibility_user",
       limit: VISIBILITY_PER_HOUR,
     });

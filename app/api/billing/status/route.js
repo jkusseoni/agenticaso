@@ -9,6 +9,13 @@ import {
 
 export const runtime = "nodejs";
 
+function noStore(res) {
+  const headers = new Headers(res.headers);
+  headers.set("Cache-Control", "private, no-store, no-cache, must-revalidate");
+  headers.set("Pragma", "no-cache");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 function pricingPayload() {
   return {
     pro: {
@@ -32,9 +39,9 @@ function pricingPayload() {
 export async function GET() {
   try {
     const gate = await requireClerkUser({ withBilling: true });
-    if (!gate.ok) return gate.response;
+    if (!gate.ok) return noStore(gate.response);
 
-    return Response.json({
+    return noStore(Response.json({
       billing: gate.billing || {
         plan: gate.entitlements?.planId || PLAN_IDS.FREE,
         planName: gate.entitlements?.planName || "Free",
@@ -43,9 +50,9 @@ export async function GET() {
         usage: gate.usage,
       },
       pricing: pricingPayload(),
-    });
+    }));
   } catch (e) {
-    return mapDbError(e);
+    return noStore(mapDbError(e));
   }
 }
 
@@ -57,25 +64,25 @@ export async function GET() {
 export async function POST(req) {
   try {
     const gate = await requireClerkUser({ withBilling: true });
-    if (!gate.ok) return gate.response;
+    if (!gate.ok) return noStore(gate.response);
     if (!isDatabaseConfigured()) {
-      return Response.json({ error: "Database is not configured yet." }, { status: 503 });
+      return noStore(Response.json({ error: "Database is not configured yet." }, { status: 503 }));
     }
 
     const body = await req.json().catch(() => ({}));
     if (body.action !== "cancel") {
-      return Response.json({ error: "Unsupported action." }, { status: 422 });
+      return noStore(Response.json({ error: "Unsupported action." }, { status: 422 }));
     }
 
     const db = assertDb(getPrisma());
     const sub = gate.workspace?.subscription;
     if (!gate.isPaid || !sub?.providerSubscriptionId) {
-      return Response.json({ error: "No active paid subscription to cancel." }, { status: 422 });
+      return noStore(Response.json({ error: "No active paid subscription to cancel." }, { status: 422 }));
     }
 
     const provider = String(sub.provider || "").toLowerCase();
     if (provider !== "paddle") {
-      return Response.json({ error: "No active Paddle subscription to cancel." }, { status: 422 });
+      return noStore(Response.json({ error: "No active Paddle subscription to cancel." }, { status: 422 }));
     }
 
     await cancelPaddleSubscription(sub.providerSubscriptionId, { effectiveFrom: "next_billing_period" });
@@ -85,15 +92,15 @@ export async function POST(req) {
       data: { cancelAtPeriodEnd: true },
     });
 
-    return Response.json({
+    return noStore(Response.json({
       ok: true,
       message: "Subscription will cancel at the end of the current period. Your data stays.",
       cancelAtPeriodEnd: true,
-    });
+    }));
   } catch (e) {
     if (e?.code === "BILLING_NOT_CONFIGURED" || e?.code === "PADDLE_ERROR" || e?.code === "PADDLE_ENV_MISMATCH") {
-      return Response.json({ error: "Cancel failed." }, { status: 502 });
+      return noStore(Response.json({ error: "Cancel failed." }, { status: 502 }));
     }
-    return mapDbError(e);
+    return noStore(mapDbError(e));
   }
 }

@@ -12,7 +12,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:push": "prisma db push",
-    "test": "node --test lib/billing/__tests__/billing.test.js lib/growth/__tests__/admin.test.js lib/growth/__tests__/funnel.test.js lib/growth/__tests__/wiring.test.js lib/site/__tests__/legal-pages.test.js lib/scan/__tests__/safe-fetch.test.js lib/scan/__tests__/scan.test.js lib/api/__tests__/request-rate-limit.test.js lib/http/__tests__/read-json.test.js",
+    "test": "node --test lib/billing/__tests__/billing.test.js lib/billing/__tests__/paddle.test.js lib/billing/__tests__/phase71.test.js lib/billing/__tests__/entitlement-source.test.js lib/billing/__tests__/visibility-admission.test.js lib/growth/__tests__/admin.test.js lib/growth/__tests__/funnel.test.js lib/growth/__tests__/wiring.test.js lib/site/__tests__/legal-pages.test.js lib/scan/__tests__/safe-fetch.test.js lib/scan/__tests__/scan.test.js lib/api/__tests__/request-rate-limit.test.js lib/http/__tests__/read-json.test.js",
     "typecheck": "node -e \"console.log('No TypeScript in this project (JS + JSDoc). Skipping tsc.')\""
   },
   "dependencies": {
