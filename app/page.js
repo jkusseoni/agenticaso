@@ -17,7 +17,7 @@ import { notifyChatgptPluginClick } from "@/lib/growth/homepage-click";
     Found        -> robots.txt (GPTBot/ClaudeBot/PerplexityBot allowed?), feed, sitemap
     Understood   -> schema.org Product/Offer, llms.txt, clean (non-JS-locked) HTML
     Recommended  -> reviews/ratings, entity clarity, comparison-ready copy
-    Bought       -> ACP/UCP agent-checkout readiness, live price/stock
+    Bought       -> ACP/UCP commerce-readiness signals (not a verified purchase)
 */
 
 const C = {
@@ -46,10 +46,10 @@ const PILLARS = [
   { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "Agent crawlers can reach you and your product feed is live — so agents can see you at all." },
   { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "Structured data, schema and llms.txt let agents read your prices, stock and specs instead of guessing." },
   { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "Clear reviews, specs and authority make an agent choose you over the store it was also considering." },
-  { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Agent-ready checkout (ACP / UCP) so an agent completes the sale, not just a mention." },
+  { key: "transact", i: "🛒", t: "Bought", q: "Are agent-checkout signals present?", d: "Published ACP/UCP discovery profiles and price/stock signals — commerce-readiness evidence, not a verified purchase." },
 ];
 const STEPS = [
-  { n: "01", t: "Audit", d: "We send real AI agents at your store and measure how often you're found, recommended, and able to be bought — across ChatGPT, Perplexity and Gemini." },
+  { n: "01", t: "Audit", d: "We measure discoverability, catalog signals, recommendation evidence, and published agent-checkout profiles — across ChatGPT, Perplexity and Gemini." },
   { n: "02", t: "Optimize", d: "We fix what's blocking agents: feeds, schema, llms.txt, reviews and agent-checkout readiness — copy-ready or auto-applied." },
   { n: "03", t: "Track", d: "We watch your agent share-of-voice weekly and alert you the moment a competitor overtakes you inside an AI answer." },
 ];
@@ -57,7 +57,7 @@ const SCAN_STEPS = [
   "Sending an AI agent at your store…",
   "Reading your products the way ChatGPT does…",
   "Asking an agent to recommend you vs rivals…",
-  "Trying to complete a checkout as an agent…",
+  "Checking published agent-checkout profiles…",
 ];
 
 function scoreColor(s){return s>=70?C.teal:s>=45?C.amber:C.coral;}
@@ -65,7 +65,7 @@ function fixLine(key){return{
   discover:"Allow AI agent crawlers (GPTBot, ClaudeBot, PerplexityBot) and publish a product feed so agents can see your catalog.",
   understand:"Add Product & Offer schema and an llms.txt so agents read your prices, stock and specs instead of guessing.",
   recommend:"Surface reviews and comparison-ready specs so an agent confidently picks you over rivals.",
-  transact:"Enable agent checkout (ACP/UCP) so an agent can complete the purchase, not just recommend you.",
+  transact:"Publish ACP/UCP discovery profiles so agents can detect checkout readiness — this scan does not complete a purchase.",
 }[key];}
 
 export default function Agenticaso() {
@@ -215,10 +215,10 @@ function Hero({ url, setUrl, run, inputRef }) {
           <Chip>The next level after AEO</Chip>
           <h1 className="h1" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 50, lineHeight: 1.03, letterSpacing: -1.5, margin: "20px 0 16px" }}>
             Everyone optimizes to be the answer.<br />
-            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>We make you the purchase.</span>
+            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Make your store ready for AI-powered discovery and commerce.</span>
           </h1>
           <p style={{ fontSize: 16.5, color: C.muted, lineHeight: 1.55, maxWidth: 460, marginBottom: 22 }}>
-            Your customers now shop through AI agents. Agenticaso makes sure those agents find you, recommend you over rivals, and can actually complete the sale.
+            Your customers now shop through AI agents. Agenticaso checks whether those agents can find you, understand your catalog, see recommendation signals, and detect published checkout profiles — not whether a purchase was completed.
           </p>
           <div style={{ display: "flex", gap: 10, maxWidth: 470, marginBottom: 12 }}>
             <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} placeholder="yourstore.com" aria-label="Your store URL"
@@ -303,7 +303,8 @@ function Scanning({ step, clean }) {
 }
 
 function Report({ report, reset }) {
-  const { total, gap, revenue, findings, verdict, clean } = report;
+  const { total, gap, findings, verdict, clean } = report;
+  const gapLabel = Number.isFinite(gap) ? `−${gap}` : "—";
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -312,9 +313,11 @@ function Report({ report, reset }) {
           <div style={{ fontSize: 12, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 6 }}>AGENT-READINESS · {clean}</div>
           <p style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 20, lineHeight: 1.3, margin: "0 0 14px", letterSpacing: -0.3 }}>{verdict}</p>
           <div style={{ display: "flex", gap: 22, justifyContent: "center", flexWrap: "wrap" }}>
-            <Stat label="Behind top competitor" value={`−${gap}%`} color={C.coral} />
-            <Stat label="Monthly revenue at risk" value={`₹${revenue}K`} color={C.violetDeep} />
+            <Stat label="Points behind a reference score of 88" value={gapLabel} color={C.coral} />
           </div>
+          <p style={{ fontSize: 12.5, color: C.muted, margin: "12px 0 0", lineHeight: 1.45 }}>
+            This gap is a score difference, not a revenue estimate.
+          </p>
         </div>
       </div>
 
@@ -391,7 +394,7 @@ function Stats() {
 function Pillars() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
-      <SectionHead eyebrow="THE 4 THINGS AGENTS CARE ABOUT" title="Found → Understood → Recommended → Bought" sub="An agent must clear all four before it buys from you. We score each and close the gaps." />
+      <SectionHead eyebrow="THE 4 THINGS AGENTS CARE ABOUT" title="Found → Understood → Recommended → Bought" sub="We score discoverability, catalog, recommendation, and commerce-readiness signals. A high score is not a completed or guaranteed purchase." />
       <div className="pill-grid">
         {PILLARS.map((p, i) => (
           <div key={p.t} className="rise" style={{ animationDelay: `${i * 70}ms`, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
@@ -424,7 +427,7 @@ function Proof() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.dark},#211F45)`, borderRadius: 24, padding: "42px 40px", color: "#fff", textAlign: "center" }}>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>"We were invisible inside ChatGPT. Within two months Agenticaso had agents recommending us by name — and completing checkouts."</div>
+        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>"We were invisible inside ChatGPT. Within two months Agenticaso had agents finding and recommending us by name."</div>
         <div style={{ fontSize: 13, color: "#B9B9DD" }}>Placeholder testimonial — replace with a real customer quote before launch</div>
       </div>
     </section>
@@ -435,7 +438,7 @@ function FinalCTA({ onCTA }) {
     <section className="wrap" style={{ padding: "34px 24px 56px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.violet},${C.violetDeep})`, borderRadius: 24, padding: "46px 40px", textAlign: "center", color: "#fff" }}>
         <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>See what agents say about your store</h2>
-        <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, competitor gaps, and the fixes that win you the sale.</p>
+        <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, competitor gaps, and the fixes that improve how agents see you.</p>
         <button className="btn" onClick={onCTA} style={{ ...btn(false), background: "#fff", color: C.violetDeep, border: "none" }}>Run your free report</button>
         <div style={{ maxWidth: 460, margin: "20px auto 0" }}><EmailCapture source="landing" report={null} /></div>
       </div>
@@ -455,13 +458,58 @@ function Footer() {
 
 /* shared bits */
 function AIVisibility({ report }) {
-  const { isSignedIn, user } = useUser();
-  const isPaid = user?.publicMetadata?.paid === true;
+  const { isSignedIn, isLoaded: authLoaded, userId } = useAuth();
+  const { isLoaded: userLoaded } = useUser();
+  const [entitlement, setEntitlement] = React.useState({
+    userId: null,
+    isPaid: false,
+    state: "idle",
+  });
 
   const [status, setStatus] = React.useState("idle"); // idle | running | done | error
   const [data, setData] = React.useState(null);
   const [err, setErr] = React.useState("");
   const [tick, setTick] = React.useState(0);
+
+  React.useEffect(() => {
+    if (!authLoaded || !userLoaded) return undefined;
+    if (!isSignedIn || !userId) {
+      setEntitlement({ userId: null, isPaid: false, state: "idle" });
+      return undefined;
+    }
+    const requestedUserId = userId;
+    let cancelled = false;
+    setEntitlement({ userId: requestedUserId, isPaid: false, state: "loading" });
+    fetch("/api/billing/status", { cache: "no-store" })
+      .then(async (res) => {
+        const payload = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) {
+          setEntitlement({ userId: requestedUserId, isPaid: false, state: "unavailable" });
+          return;
+        }
+        setEntitlement({
+          userId: requestedUserId,
+          isPaid: payload?.billing?.isPaid === true,
+          state: "ready",
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setEntitlement({ userId: requestedUserId, isPaid: false, state: "unavailable" });
+      });
+    return () => { cancelled = true; };
+  }, [authLoaded, userLoaded, isSignedIn, userId]);
+
+  const entitlementState = entitlement.userId === userId ? entitlement.state : "idle";
+  const verifiedPaid =
+    Boolean(authLoaded) &&
+    Boolean(userLoaded) &&
+    Boolean(isSignedIn) &&
+    Boolean(userId) &&
+    entitlement.userId === userId &&
+    entitlement.state === "ready" &&
+    entitlement.isPaid === true;
 
   const V = { violet: "#5A47F5", violetDeep: "#3A2AC0", teal: "#0FB88E", amber: "#F5A623", coral: "#FF6A5A", ink: "#15152B", muted: "#5B5B78", border: "#E7E8F3", dark: "#111024" };
   const DISPLAY = "'Bricolage Grotesque', system-ui, sans-serif";
@@ -515,8 +563,10 @@ function AIVisibility({ report }) {
           <SignInButton mode="modal">
             <button style={ctaBtn(V)}>Sign in to unlock →</button>
           </SignInButton>
-        ) : !isPaid ? (
-          <a href="/pricing" style={{ ...ctaBtn(V), display: "inline-block", textDecoration: "none" }}>Upgrade to Pro — ₹499/mo →</a>
+        ) : entitlementState === "loading" ? (
+          <button type="button" disabled style={{ ...ctaBtn(V), opacity: 0.7, cursor: "wait" }}>Checking access…</button>
+        ) : !verifiedPaid ? (
+          <a href="/pricing" style={{ ...ctaBtn(V), display: "inline-block", textDecoration: "none" }}>Upgrade to Pro — $19/month →</a>
         ) : (
           <button onClick={run} style={ctaBtn(V)}>Run AI visibility check →</button>
         )}
