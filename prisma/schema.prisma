@@ -463,7 +463,7 @@ model VisibilityRecoveryReview {
 /// Visibility recovery reviews remain a separate table.
 model MonitoringRecoveryReview {
   id                 String   @id @default(cuid())
-  idempotencyKey     String   @unique
+  idempotencyKey     String
   workspaceId        String
   workspace          Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "MonitoringRecoveryReview_workspace_fkey")
   websiteId          String
@@ -483,6 +483,7 @@ model MonitoringRecoveryReview {
   requestFingerprint String
   createdAt          DateTime @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
 
+  @@unique([workspaceId, idempotencyKey])
   @@index([workspaceId, createdAt])
   @@index([executionId, createdAt])
   @@index([monitoringId, createdAt])
