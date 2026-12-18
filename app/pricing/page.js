@@ -18,7 +18,7 @@ const BODY = "'Inter', system-ui, sans-serif";
 
 const FEATURES = [
   "Multi-AI visibility — ChatGPT, Perplexity & Gemini",
-  "Up to 50 buyer questions per audit",
+  "Up to 5 automatically generated buyer questions per audit, subject to provider limits",
   "Monitoring for 3 websites. A saved weekly or monthly schedule runs automatically only after the scheduler is activated",
   "Advanced competitors + diagnosis & fixes",
   "Unlimited audit history + exports",
@@ -118,7 +118,7 @@ export default function PricingPage() {
           See if AI actually<br />recommends your store.
         </h1>
         <p className="rise" style={{ fontSize: 17, color: C.muted, lineHeight: 1.55, maxWidth: 520, margin: "0 auto 40px" }}>
-          Free includes limited AI checks. <b>Pro</b> unlocks 50 buyer questions, monitoring, diagnosis, and exports.
+          Start with a free technical scan. <b>Pro</b> adds AI visibility audits, monitoring, diagnosis and exports.
         </p>
 
         <div className="plan" style={{ maxWidth: 460, margin: "0 auto", background: C.card, border: `1px solid ${C.border}`, borderRadius: 22, padding: 32, textAlign: "left" }}>
