@@ -9,6 +9,9 @@ function fmtLimit(limit) {
 }
 
 function UsageRow({ label, used, limit }) {
+  if (!Number.isFinite(used) || (limit !== null && !Number.isFinite(limit))) {
+    return <p>{label} · Usage unavailable</p>;
+  }
   const max = limit == null || limit === -1 ? null : Number(limit);
   const u = Number(used) || 0;
   const pct = max && max > 0 ? Math.min(100, Math.round((u / max) * 100)) : 0;
