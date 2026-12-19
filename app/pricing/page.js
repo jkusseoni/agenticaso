@@ -18,7 +18,7 @@ const BODY = "'Inter', system-ui, sans-serif";
 
 const FEATURES = [
   "Multi-AI visibility — ChatGPT, Perplexity & Gemini",
-  "Up to 50 buyer questions per audit",
+  "Up to 5 automatically generated buyer questions per audit, subject to provider limits",
   "Monitoring for 3 websites. A saved weekly or monthly schedule runs automatically only after the scheduler is activated",
   "Advanced competitors + diagnosis & fixes",
   "Unlimited audit history + exports",
@@ -33,10 +33,14 @@ const FAQS = [
 ];
 
 export default function PricingPage() {
-  const { isSignedIn } = useUser();
+  const { isSignedIn, isLoaded, user } = useUser();
+  return <AccountPricing key={user?.id || "guest"} isSignedIn={isSignedIn} isLoaded={isLoaded} />;
+}
+
+function AccountPricing({ isSignedIn, isLoaded }) {
   const [openFaq, setOpenFaq] = useState(0);
   const [priceLabel, setPriceLabel] = useState(DEFAULT_PRO_PRICE_LABEL);
-  const [billingPaid, setBillingPaid] = useState(false);
+  const [billingPaid, setBillingPaid] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isPaid = billingPaid === true;
@@ -45,13 +49,14 @@ export default function PricingPage() {
     if (!isSignedIn) return;
     let cancelled = false;
     fetch("/api/billing/status")
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((d) => {
         if (cancelled) return;
-        if (d.billing) setBillingPaid(Boolean(d.billing.isPaid));
+        if (typeof d.billing?.isPaid !== "boolean") throw new Error();
+        setBillingPaid(d.billing.isPaid);
         if (d.pricing?.pro?.label) setPriceLabel(d.pricing.pro.label);
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setError("Cannot confirm your subscription. Please reload and try again."); });
     loadPaddle().catch(() => {});
     return () => {
       cancelled = true;
@@ -59,6 +64,7 @@ export default function PricingPage() {
   }, [isSignedIn]);
 
   const startCheckout = async () => {
+    if (!isSignedIn || billingPaid !== false || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -118,7 +124,7 @@ export default function PricingPage() {
           See if AI actually<br />recommends your store.
         </h1>
         <p className="rise" style={{ fontSize: 17, color: C.muted, lineHeight: 1.55, maxWidth: 520, margin: "0 auto 40px" }}>
-          Free includes limited AI checks. <b>Pro</b> unlocks 50 buyer questions, monitoring, diagnosis, and exports.
+          Start with a free technical scan. <b>Pro</b> adds AI visibility audits, monitoring, diagnosis and exports.
         </p>
 
         <div className="plan" style={{ maxWidth: 460, margin: "0 auto", background: C.card, border: `1px solid ${C.border}`, borderRadius: 22, padding: 32, textAlign: "left" }}>
@@ -138,7 +144,10 @@ export default function PricingPage() {
             ))}
           </div>
 
-          {!isSignedIn ? (
+          {!isLoaded || (isSignedIn && billingPaid === null) ? (
+            error ? <button type="button" onClick={() => window.location.reload()}>Retry</button>
+              : <p role="status">Checking subscription…</p>
+          ) : !isSignedIn ? (
             <SignInButton mode="modal">
               <button className="btn" style={primaryBtn()}>Sign in to upgrade →</button>
             </SignInButton>

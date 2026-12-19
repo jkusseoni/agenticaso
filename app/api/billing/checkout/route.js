@@ -47,6 +47,10 @@ export async function POST(req) {
       });
     }
 
+    if (!gate.billing) {
+      return Response.json({ error: "Cannot confirm subscription. Please retry." }, { status: 503 });
+    }
+
     if (!getPaddleProPriceId()) {
       return Response.json(
         {

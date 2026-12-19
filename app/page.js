@@ -1,4 +1,5 @@
 'use client';
+import { topFixes } from "@/lib/scan/top-fixes.js";
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
@@ -86,12 +87,7 @@ const SCAN_STEPS = [
 ];
 
 function scoreColor(s){return s>=70?C.teal:s>=45?C.amber:C.coral;}
-function fixLine(key){return{
-  discover:"Allow AI agent crawlers (GPTBot, ClaudeBot, PerplexityBot) and publish a product feed so agents can see your catalog.",
-  understand:"Add Product & Offer schema and an llms.txt so agents read your prices, stock and specs instead of guessing.",
-  recommend:"Surface reviews and comparison-ready specs so an agent confidently picks you over rivals.",
-  transact:"Checkout-readiness signals show whether a purchase path is exposed. They do not show that an agent completed a purchase.",
-}[key];}
+
 
 function readReturnedSite() {
   const token = new URLSearchParams(window.location.search).get("url") || "";
@@ -250,18 +246,18 @@ function Hero({ url, setUrl, run, inputRef }) {
         <div className="rise">
           <Chip>The next level after AEO</Chip>
           <h1 className="h1" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 50, lineHeight: 1.03, letterSpacing: -1.5, margin: "20px 0 16px" }}>
-            Everyone optimizes to be the answer.<br />
-            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>We make you the purchase.</span>
+            Can AI agents read<br />
+            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>your store?</span>
           </h1>
           <p style={{ fontSize: 16.5, color: C.muted, lineHeight: 1.55, maxWidth: 460, marginBottom: 22 }}>
-            Your customers now shop through AI agents. Agenticaso makes sure those agents find you, recommend you over rivals, and can actually complete the sale.
+            Enter your store URL to check crawler access, product details, reviews and checkout signals. See what we found and what to fix first.
           </p>
-          <div style={{ display: "flex", gap: 10, maxWidth: 470, marginBottom: 12 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", maxWidth: 470, marginBottom: 12 }}>
             <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} placeholder="yourstore.com" aria-label="Your store URL"
-              style={{ flex: 1, padding: "13px 16px", borderRadius: 12, border: `1.5px solid ${C.border}`, fontSize: 15, fontFamily: BODY, background: "#fff", color: C.ink }} />
+              style={{ flex: "1 1 210px", minWidth: 0, padding: "13px 16px", borderRadius: 12, border: `1.5px solid ${C.border}`, fontSize: 15, fontFamily: BODY, background: "#fff", color: C.ink }} />
             <button className="btn" onClick={run} style={{ ...btn(true), whiteSpace: "nowrap", padding: "13px 20px" }}>Run agent check</button>
           </div>
-          <div style={{ fontSize: 12.5, color: C.muted }}>Free · checks 4 things agents care about · ~15 seconds</div>
+          <div style={{ fontSize: 12.5, color: C.muted }}>Free technical report · No login required</div>
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 7 }}>
               Agenticaso is now available in ChatGPT
@@ -340,6 +336,7 @@ function Scanning({ step, clean }) {
 
 function Report({ report, reset }) {
   const { total, findings, verdict, clean, evidence, issues = [] } = report;
+  const fixes = topFixes(issues);
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -374,12 +371,12 @@ function Report({ report, reset }) {
       </div>
       <div style={{ background: `linear-gradient(135deg,${C.violetDeep},${C.violet})`, borderRadius: 20, padding: 26, color: "#fff", marginBottom: 18 }}>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4, marginBottom: 14 }}>Your top fixes</div>
-        {findings.filter((f) => !f.ok).slice(0, 3).map((f, i) => (
-          <div key={f.key} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
-            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{fixLine(f.key)}</span>
+        {fixes.map((issue, i) => (
+          <div key={issue.id} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
+            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{issue.fix}</span>
           </div>
         ))}
-        {findings.every((f) => f.ok) && <div style={{ fontSize: 14.5 }}>You&apos;re agent-ready. Keep your feed and reviews fresh to stay ahead.</div>}
+        {fixes.length === 0 && <div style={{ fontSize: 14.5 }}>No specific fixes were identified in the pages checked.</div>}
         <button className="btn" style={{ marginTop: 18, padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: C.violetDeep, background: "#fff" }} onClick={() => window.location.assign("/dashboard")}>Review detailed fixes in dashboard →</button>
       </div>
 
@@ -543,8 +540,8 @@ function Proof() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.dark},#211F45)`, borderRadius: 24, padding: "42px 40px", color: "#fff", textAlign: "center" }}>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>&quot;Start with a store scan. See the signals AI shopping agents can read, and prioritize what to improve next.&quot;</div>
-        <div style={{ fontSize: 13, color: "#B9B9DD" }}>Product workflow preview — not a customer testimonial</div>
+        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>What does the free report measure?</div>
+        <div style={{ fontSize: 13, color: "#B9B9DD" }}>The score covers public pages and technical signals. It cannot predict AI recommendations or confirm a completed purchase.</div>
       </div>
     </section>
   );
@@ -822,7 +819,7 @@ function ReportEmailRequest({ report }) {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      setState(res.ok && data.ok ? "done" : "error");
+      setState(res.ok && data.ok ? "done" : res.status === 429 ? "limited" : res.status === 422 ? "invalid" : "error");
     } catch {
       setState("error");
     }
@@ -842,7 +839,9 @@ function ReportEmailRequest({ report }) {
         <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for the technical report" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Email me this technical report"}</button>
       </div>
-      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t send the verification link. Check the email and retry.</div>}
+      {state === "limited" && <div role="alert">Too many requests. Please wait an hour before trying again.</div>}
+      {state === "invalid" && <div role="alert">Check your email address and website URL.</div>}
+      {state === "error" && <div role="alert" style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Email delivery is unavailable. Your report is still on this page.</div>}
     </div>
   );
 }
@@ -865,15 +864,15 @@ function EmailCapture({ source, report }) {
   if (state === "done") {
     return (
       <div style={{ background: "#EAFBF4", border: "1px solid #CFF3E6", borderRadius: 16, padding: 20, textAlign: "center", color: "#0FB88E", fontWeight: 600 }}>
-        ✓ Thanks — your contact request was received. Your scan results are available on this page.
+        Thanks, we received your contact request.
       </div>
     );
   }
   return (
     <div style={{ background: "#fff", border: "1px solid #E7E8F3", borderRadius: 16, padding: 20 }}>
-      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>📧 Request a follow-up about your scan</div>
+      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>{report ? "Request a follow-up about your scan" : "Contact the Agenticaso team"}</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for a follow-up" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Send it"}</button>
       </div>
       {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t save — check the email and retry.</div>}

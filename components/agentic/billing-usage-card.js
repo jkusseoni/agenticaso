@@ -9,6 +9,9 @@ function fmtLimit(limit) {
 }
 
 function UsageRow({ label, used, limit }) {
+  if (!Number.isFinite(used) || (limit !== null && !Number.isFinite(limit))) {
+    return <p>{label} · Usage unavailable</p>;
+  }
   const max = limit == null || limit === -1 ? null : Number(limit);
   const u = Number(used) || 0;
   const pct = max && max > 0 ? Math.min(100, Math.round((u / max) * 100)) : 0;
@@ -72,7 +75,9 @@ export function BillingUsageCard({ billing, upgradeHint }) {
       </div>
 
       <div style={{ marginTop: 18 }}>
-        <UsageRow label="AI tests" used={usage.aiTests?.used} limit={usage.aiTests?.limit} />
+        {billing.isPaid && billing.plan === "pro" ? (
+          <UsageRow label="AI tests" used={usage.aiTests?.used} limit={usage.aiTests?.limit} />
+        ) : <div>AI visibility · Pro only</div>}
         <UsageRow label="Websites" used={usage.websites?.used} limit={usage.websites?.limit} />
         <UsageRow label="Monitoring" used={usage.monitoring?.used} limit={usage.monitoring?.limit} />
       </div>

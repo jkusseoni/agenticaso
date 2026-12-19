@@ -5,7 +5,6 @@ import {
   cancelPaddleSubscription,
   formatPlanPriceLabel,
   PRICING,
-  PLAN_IDS,
   withWorkspaceWriteLock,
 } from "@/lib/billing";
 
@@ -36,14 +35,9 @@ export async function GET() {
     const gate = await requireClerkUser({ withBilling: true });
     if (!gate.ok) return gate.response;
 
+    if (!gate.billing) return Response.json({ error: "Billing status unavailable. Please retry." }, { status: 503 });
     return Response.json({
-      billing: gate.billing || {
-        plan: gate.entitlements?.planId || PLAN_IDS.FREE,
-        planName: gate.entitlements?.planName || "Free",
-        status: gate.entitlements?.status || "none",
-        isPaid: gate.isPaid === true,
-        usage: gate.usage,
-      },
+      billing: gate.billing,
       pricing: pricingPayload(),
     });
   } catch (e) {
