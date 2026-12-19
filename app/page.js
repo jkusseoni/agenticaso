@@ -819,7 +819,7 @@ function ReportEmailRequest({ report }) {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      setState(res.ok && data.ok ? "done" : "error");
+      setState(res.ok && data.ok ? "done" : res.status === 429 ? "limited" : res.status === 422 ? "invalid" : "error");
     } catch {
       setState("error");
     }
@@ -839,7 +839,9 @@ function ReportEmailRequest({ report }) {
         <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for the technical report" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Email me this technical report"}</button>
       </div>
-      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t send the verification link. Check the email and retry.</div>}
+      {state === "limited" && <div role="alert">Too many requests. Please wait an hour before trying again.</div>}
+      {state === "invalid" && <div role="alert">Check your email address and website URL.</div>}
+      {state === "error" && <div role="alert" style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Email delivery is unavailable. Your report is still on this page.</div>}
     </div>
   );
 }

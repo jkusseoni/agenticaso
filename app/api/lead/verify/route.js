@@ -129,7 +129,7 @@ export async function POST(request) {
     if (!db || !String(process.env.RESEND_API_KEY || "").trim() || !from) return page("Report delivery is temporarily unavailable.");
 
     lead = await db.reportEmailLead.findUnique({ where: { verificationHash: tokenHash(token) } });
-    if (!lead || lead.expiresAt <= new Date()) return page("This verification link has expired.");
+    if (!lead || lead.status === "expired" || lead.expiresAt <= new Date()) return page("This verification link has expired.");
     if (lead.status === "verified" || lead.reportSentAt) {
       return page("Your report request has already been submitted for email delivery.", { success: true });
     }
