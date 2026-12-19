@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
-import { buildDashboardView, mapTechnicalReadinessReport } from "@/lib/dashboard";
+import { readDashboardReports } from "@/lib/dashboard/report-reader";
+import { buildDashboardView } from "@/lib/dashboard";
 import { C, DISPLAY, BODY, formatDate } from "@/lib/dashboard/theme";
 import {
   ScoreCard,
@@ -42,10 +43,12 @@ import {
 export default function DashboardPage() {
   const { isSignedIn, isLoaded: authLoaded, userId } = useAuth();
   const { isLoaded: userLoaded } = useUser();
+  const account = authLoaded && userLoaded && isSignedIn && userId ? userId : null;
+  return <AccountDashboard key={account ?? "guest"} userId={account} isSignedIn={Boolean(account)} authLoaded={authLoaded} userLoaded={userLoaded} />;
+}
+
+function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
   const [billing, setBilling] = useState(null);
-  const [technicalReports, setTechnicalReports] = useState([]);
-  const [technicalReport, setTechnicalReport] = useState(null);
-  const [technicalStatus, setTechnicalStatus] = useState("unknown");
   const isPaid = billing?.isPaid === true;
 
   const [phase, setPhase] = useState("loading"); // loading | ready | error | scanning
@@ -352,17 +355,6 @@ export default function DashboardPage() {
         /* billing optional for dashboard */
       }
       const { audits, dbStatus: db } = await loadList();
-      try {
-        const technicalRes = await fetch("/api/technical-reports?limit=20");
-        const technicalData = await technicalRes.json().catch(() => ({}));
-        if (technicalRes.status === 503) setTechnicalStatus("unavailable");
-        else if (technicalRes.ok) {
-          setTechnicalStatus("ready");
-          setTechnicalReports((technicalData.reports || []).map(mapTechnicalReadinessReport).filter(Boolean));
-        } else setTechnicalStatus("failed");
-      } catch {
-        setTechnicalStatus("unavailable");
-      }
       if (db === "unavailable") {
         setAudit(null);
         setPhase("ready");
@@ -501,7 +493,7 @@ export default function DashboardPage() {
             <a href="/billing" style={{ fontSize: 14, color: C.muted }}>Billing</a>
             <a href="/pricing" style={{ fontSize: 14, color: C.muted }}>Pricing</a>
             {isSignedIn ? <UserButton /> : (
-              <SignInButton mode="modal">
+              <SignInButton mode="modal" forceRedirectUrl="/dashboard">
                 <button type="button" style={{ border: "none", background: "none", cursor: "pointer", fontWeight: 600, color: C.ink }}>Sign in</button>
               </SignInButton>
             )}
@@ -515,9 +507,9 @@ export default function DashboardPage() {
         ) : !isSignedIn ? (
           <StateBox
             title="Sign in to open your dashboard"
-            sub="Your AI visibility history is tied to your Agenticaso account."
+            sub="Sign in to see your saved technical reports and AI visibility audits."
             action={(
-              <SignInButton mode="modal">
+              <SignInButton mode="modal" forceRedirectUrl="/dashboard">
                 <button type="button" style={primaryBtn()}>Sign in →</button>
               </SignInButton>
             )}
@@ -530,7 +522,7 @@ export default function DashboardPage() {
           <StateBox title="Database unavailable" sub={view.message} action={<Link href="/" style={primaryBtn()}>Back to home</Link>} />
         ) : view.state === "empty" ? (
           <StateBox
-            title="No audits yet"
+            title="No AI visibility audits yet"
             sub={view.message}
             action={<Link href="/" style={primaryBtn()}>Run your first agent check →</Link>}
           />
@@ -716,17 +708,6 @@ export default function DashboardPage() {
               )}
             </section>
 
-            <TechnicalReadiness
-              reports={technicalReports}
-              selected={technicalReport}
-              status={technicalStatus}
-              onSelect={async (id) => {
-                const res = await fetch(`/api/technical-reports/${encodeURIComponent(id)}`);
-                const data = await res.json().catch(() => ({}));
-                if (res.ok) setTechnicalReport(mapTechnicalReadinessReport(data.report));
-              }}
-            />
-
             {/* Audit history */}
             <AuditHistory
               history={view.history}
@@ -743,29 +724,63 @@ export default function DashboardPage() {
             />
           </div>
         )}
+        {isSignedIn && <TechnicalReadiness />}
       </main>
       <SiteFooter />
     </div>
   );
 }
 
-function TechnicalReadiness({ reports, selected, status, onSelect }) {
+function TechnicalReadiness() {
+  const [list, setList] = useState({ status: "loading" });
+  const [revision, setRevision] = useState(0);
+  const [detail, setDetail] = useState(null);
+  const active = useRef(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    readDashboardReports({ signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setList(result);
+    });
+    return () => {
+      controller.abort();
+      active.current?.abort();
+    };
+  }, [revision]);
+
+  async function onSelect(id) {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    setDetail({ status: "loading", id });
+    const result = await readDashboardReports({ id, signal: controller.signal });
+    if (!controller.signal.aborted) setDetail({ ...result, id });
+  }
+
+  const { status, reports = [] } = list;
+  const selected = detail?.reports?.[0];
   return (
-    <section className="card" style={{ marginBottom: 16 }}>
+    <section style={{ ...panel(), marginTop: 20, marginBottom: 16 }}>
       <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, color: C.muted, marginBottom: 8 }}>TECHNICAL READINESS</div>
-      {status === "unavailable" && <div style={{ color: C.muted, fontSize: 14 }}>Saved technical reports are temporarily unavailable.</div>}
-      {status !== "unavailable" && reports.length === 0 && <div style={{ color: C.muted, fontSize: 14 }}>No saved technical reports yet. A homepage technical scan can be saved after sign-in.</div>}
+      <div role="status">
+        {status === "loading" && "Loading saved technical reports…"}
+        {(status === "expired" || detail?.status === "expired") && <a href="/dashboard">Session expired. Reload to sign in again.</a>}
+        {status === "unavailable" && <>Saved technical reports are temporarily unavailable. <button type="button" onClick={() => { setList({ status: "loading" }); setRevision(n => n + 1); }}>Retry</button></>}
+        {status === "ready" && reports.length === 0 && <>No saved technical reports yet. <Link href="/">Scan a website and choose Save technical report</Link></>}
+        {detail?.status === "loading" && "Opening report…"}
+        {detail?.status === "unavailable" && <>Could not open this report. <button type="button" onClick={() => onSelect(detail.id)}>Retry</button></>}
+      </div>
       {reports.map((report) => (
-        <button key={report.id} type="button" onClick={() => onSelect(report.id)} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", padding: "8px 0", cursor: "pointer" }}>
-          <strong>{report.sourceUrl}</strong>
-          <span style={{ marginLeft: 8, color: C.muted }}>{report.status === "completed" ? `Score ${report.overallScore}` : report.status}</span>
+        <button key={report.id} type="button" aria-pressed={selected?.id === report.id} onClick={() => onSelect(report.id)} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", padding: "8px 0", cursor: "pointer" }}>
+          <strong style={{ overflowWrap: "anywhere" }}>{report.sourceUrl}</strong> <small>{formatDate(report.scannedAt || report.createdAt)}</small>
+          <span style={{ marginLeft: 8, color: C.muted }}>{report.status === "completed" && report.overallScore != null ? `Score ${report.overallScore}/100` : report.status}</span>
         </button>
       ))}
-      {selected?.status === "completed" && (
+      {selected?.status === "completed" && selected.overallScore != null && (
         <div style={{ marginTop: 12, fontSize: 14 }}>
+          <strong style={{ overflowWrap: "anywhere" }}>{selected.sourceUrl}</strong>
           <div>Found {selected.foundScore} · Understood {selected.understoodScore} · Recommended {selected.recommendedScore} · Bought {selected.boughtScore}</div>
           <div style={{ marginTop: 8 }}>{selected.verdict}</div>
-          {(selected.issues || []).slice(0, 5).map((issue) => <div key={issue.id || issue.problem} style={{ color: C.muted }}>{issue.problem || issue.id}</div>)}
+          {(selected.issues || []).slice(0, 5).map((issue) => <div key={issue.id || issue.problem} style={{ color: C.muted }}>{issue.problem || issue.id}{issue.fix && <p>{issue.fix}</p>}</div>)}
         </div>
       )}
     </section>
