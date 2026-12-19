@@ -43,13 +43,13 @@ function page(message, { success = false, token = null, status = 200 } = {}) {
     ? `<form method="POST" action="/api/lead/verify"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit">Verify and send report</button></form>`
     : "";
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Agenticaso email verification</title></head><body><h1>${success ? "Report requested" : "Agenticaso verification"}</h1><p>${escapeHtml(message)}</p>${button}<p><a href="https://agenticaso.com">Return to Agenticaso</a></p></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin"><title>Agenticaso email verification</title></head><body><h1>${success ? "Report requested" : "Agenticaso verification"}</h1><p>${escapeHtml(message)}</p>${button}<p><a rel="noreferrer" href="https://agenticaso.com">Return to Agenticaso</a></p></body></html>`,
     {
       status,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
-        "Referrer-Policy": "no-referrer",
+        "Referrer-Policy": "strict-origin",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       },
