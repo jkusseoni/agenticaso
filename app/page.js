@@ -1,4 +1,5 @@
 'use client';
+import { topFixes } from "@/lib/scan/top-fixes.js";
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
@@ -86,12 +87,7 @@ const SCAN_STEPS = [
 ];
 
 function scoreColor(s){return s>=70?C.teal:s>=45?C.amber:C.coral;}
-function fixLine(key){return{
-  discover:"Allow AI agent crawlers (GPTBot, ClaudeBot, PerplexityBot) and publish a product feed so agents can see your catalog.",
-  understand:"Add Product & Offer schema and an llms.txt so agents read your prices, stock and specs instead of guessing.",
-  recommend:"Surface reviews and comparison-ready specs so an agent confidently picks you over rivals.",
-  transact:"Checkout-readiness signals show whether a purchase path is exposed. They do not show that an agent completed a purchase.",
-}[key];}
+
 
 function readReturnedSite() {
   const token = new URLSearchParams(window.location.search).get("url") || "";
@@ -340,6 +336,7 @@ function Scanning({ step, clean }) {
 
 function Report({ report, reset }) {
   const { total, findings, verdict, clean, evidence, issues = [] } = report;
+  const fixes = topFixes(issues);
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -374,12 +371,12 @@ function Report({ report, reset }) {
       </div>
       <div style={{ background: `linear-gradient(135deg,${C.violetDeep},${C.violet})`, borderRadius: 20, padding: 26, color: "#fff", marginBottom: 18 }}>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4, marginBottom: 14 }}>Your top fixes</div>
-        {findings.filter((f) => !f.ok).slice(0, 3).map((f, i) => (
-          <div key={f.key} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
-            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{fixLine(f.key)}</span>
+        {fixes.map((issue, i) => (
+          <div key={issue.id} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
+            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{issue.fix}</span>
           </div>
         ))}
-        {findings.every((f) => f.ok) && <div style={{ fontSize: 14.5 }}>You&apos;re agent-ready. Keep your feed and reviews fresh to stay ahead.</div>}
+        {fixes.length === 0 && <div style={{ fontSize: 14.5 }}>No specific fixes were identified in the pages checked.</div>}
         <button className="btn" style={{ marginTop: 18, padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: C.violetDeep, background: "#fff" }} onClick={() => window.location.assign("/dashboard")}>Review detailed fixes in dashboard →</button>
       </div>
 
