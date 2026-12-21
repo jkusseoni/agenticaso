@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useSyncExternalStore } from "react"
 import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
 import {
+  resolveVisibilityResponse,
   classifyVisibilityResponse,
   classifyVisibilityTransportFailure,
   finishVisibilityAttempt,
@@ -651,12 +652,11 @@ function AIVisibility({ report }) {
     setTick(0);
     let settled = false;
     try {
-      const res = await fetch("/api/visibility/v2", {
+      const { res, body: d } = await resolveVisibilityResponse(() => fetch("/api/visibility/v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: inputs.url, idempotencyKey: started.attemptKey }),
-      });
-      const d = await res.json().catch(() => ({}));
+      }), { url: inputs.url, idempotencyKey: started.attemptKey });
       const outcome = classifyVisibilityResponse({
         status: res.status,
         ambiguousBefore: started.ambiguous === true,
@@ -745,6 +745,9 @@ function AIVisibility({ report }) {
   }
 
   const d = data || {};
+  if (d.persistence?.saved && d.usage?.billingStatus === "confirmed" && !d.intelligence) {
+    return <div style={shell}>AI visibility audit saved. <a href="/dashboard">View saved report →</a></div>;
+  }
   const share = d.intelligence?.shareOfVoice?.overall || d.intelligence?.shareOfVoice || {};
   const mention = share.mentionShare;
   const recommended = share.recommendationShare;

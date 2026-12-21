@@ -7,7 +7,7 @@ import { runVisibilityAuditV2 } from "@/lib/ai/visibility-v2";
 import { handleVisibilityV2Post } from "@/lib/visibility/v2-http";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 240;
 export const dynamic = "force-dynamic";
 
 export const visibilityV2Deps = {

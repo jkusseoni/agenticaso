@@ -32,6 +32,7 @@ import {
 } from "@/lib/monitoring/attempt-key";
 import { shouldClearPendingAttempt } from "@/lib/monitoring/customer-status";
 import {
+  resolveVisibilityResponse,
   classifyVisibilityResponse,
   classifyVisibilityTransportFailure,
   finishVisibilityAttempt,
@@ -417,12 +418,11 @@ function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
     setError("");
     let settled = false;
     try {
-      const res = await fetch("/api/visibility/v2", {
+      const { res, body: data } = await resolveVisibilityResponse(() => fetch("/api/visibility/v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, idempotencyKey: started.attemptKey }),
-      });
-      const data = await res.json().catch(() => ({}));
+      }), { url, idempotencyKey: started.attemptKey });
       const outcome = classifyVisibilityResponse({
         status: res.status,
         ambiguousBefore: started.ambiguous === true,
