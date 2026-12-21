@@ -414,7 +414,7 @@ function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
     if (!started.accepted) return;
     visibilityAttempt.current = started.record;
     setPhase("scanning");
-    setScanMsg("Re-auditing with multi-AI providers… this can take up to a minute.");
+    setScanMsg("Re-auditing with multi-AI providers… this may take a few minutes.");
     setError("");
     let settled = false;
     try {
@@ -591,7 +591,7 @@ function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
             )}
             {view.partialProviderFailures && (
               <div style={{ background: "#FFF4DF", border: `1px solid #F5D79A`, borderRadius: 12, padding: "10px 14px", fontSize: 13.5, color: C.ink }}>
-                Some AI providers failed on this audit. Scores use successful providers only.
+                Some questions went unanswered. Visibility percentages use successful answers only. A dash means no measurement.
               </div>
             )}
 
