@@ -8,13 +8,13 @@ export function PerceptionPanel({ perception }) {
   return (
     <div style={{ ...card(), position: "relative", overflow: locked ? "hidden" : "visible" }}>
       <div style={eyebrow()}>AI perception</div>
-      <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, marginBottom: 12 }}>What AI associates with you</div>
-      <ThemeGroup title="Understood themes" items={perception?.aiThemes || []} tone="teal" />
+      <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 18, marginBottom: 12 }}>Keywords across audit answers</div>
+      <ThemeGroup title="Detected keywords" items={perception?.aiThemes || []} tone="teal" />
       <ThemeGroup title="Missing themes" items={perception?.missingThemes || []} tone="coral" />
       <ThemeGroup title="Unexpected themes" items={perception?.unexpectedThemes || []} tone="amber" />
       {perception?.method && (
         <div style={{ marginTop: 10, fontSize: 12, color: C.muted }}>
-          Method: {perception.method} — keyword heuristics, not LLM judgment.
+          Method: {perception.method}. Keywords may describe competitors. Older audits may include partial word matches.
         </div>
       )}
       {locked && <ProLock />}
