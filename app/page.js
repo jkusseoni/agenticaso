@@ -166,6 +166,7 @@ export default function Agenticaso() {
           .pill-grid,.rep-pill{grid-template-columns:1fr 1fr}
           .step-grid{grid-template-columns:1fr}
           .ladder{flex-wrap:wrap}
+          nav .wrap{flex-wrap:wrap;height:auto!important;min-height:66px;justify-content:center!important;gap:8px;padding-block:8px}
           .nav-links{display:none!important}
           .h1{font-size:38px!important}
           .score-row{grid-template-columns:1fr!important;text-align:center}
@@ -222,7 +223,10 @@ function Nav({ onCTA }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           {isSignedIn ? (
-            <UserButton />
+            <>
+              <a href="/dashboard" style={linkBtn}>Dashboard</a>
+              <UserButton />
+            </>
           ) : (
             <>
               <SignInButton mode="modal">

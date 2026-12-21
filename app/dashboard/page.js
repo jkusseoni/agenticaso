@@ -521,11 +521,16 @@ function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
         ) : view.state === "db_unavailable" ? (
           <StateBox title="Database unavailable" sub={view.message} action={<Link href="/" style={primaryBtn()}>Back to home</Link>} />
         ) : view.state === "empty" ? (
-          <StateBox
-            title="No AI visibility audits yet"
-            sub={view.message}
-            action={<Link href="/" style={primaryBtn()}>Run your first agent check →</Link>}
-          />
+          <>
+            {billing && (
+              <BillingUsageCard billing={billing} upgradeHint="Pro adds AI visibility audits." />
+            )}
+            <StateBox
+              title="No AI visibility audits yet"
+              sub={billing ? view.message : "You can run a free technical scan while plan details are unavailable."}
+              action={<Link href="/" style={primaryBtn()}>{isPaid ? "Open scanner →" : "Run a free technical scan →"}</Link>}
+            />
+          </>
         ) : (
           <div className="dash-grid">
             <BillingUsageCard
