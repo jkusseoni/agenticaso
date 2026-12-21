@@ -5,8 +5,9 @@ import {
   cancelPaddleSubscription,
   formatPlanPriceLabel,
   PRICING,
-  withWorkspaceWriteLock,
 } from "@/lib/billing";
+
+import { recordScheduledCancellation } from "@/lib/billing/subscription";
 
 export const runtime = "nodejs";
 
@@ -76,12 +77,17 @@ export async function POST(req) {
       return Response.json({ error: "No active Paddle subscription to cancel." }, { status: 422 });
     }
 
+    if (sub.cancelAtPeriodEnd) {
+      return Response.json({ ok: true, message: "Cancellation is already scheduled.", cancelAtPeriodEnd: true });
+    }
     await cancelPaddleSubscription(sub.providerSubscriptionId, { effectiveFrom: "next_billing_period" });
-
-    await withWorkspaceWriteLock(db, gate.workspace.id, (tx) => tx.subscription.update({
-      where: { workspaceId: gate.workspace.id },
-      data: { cancelAtPeriodEnd: true },
-    }));
+    const recorded = await recordScheduledCancellation(db, gate.workspace.id, sub);
+    if (!recorded) {
+      return Response.json({
+        ok: true,
+        message: "Paddle accepted your request. Subscription details changed. Check the refreshed status.",
+      }, { status: 202 });
+    }
 
     return Response.json({
       ok: true,
