@@ -245,9 +245,21 @@ function Nav({ onCTA }) {
   );
 }
 
+const appSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Agenticaso",
+  url: "https://agenticaso.com/",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web browser",
+  description: "Check a public website for AI crawler access, structured data and purchase paths. Get a free technical readiness report.",
+  publisher: { "@type": "Organization", name: "Agenticaso", url: "https://agenticaso.com/" },
+};
+
 function Hero({ url, setUrl, run, inputRef }) {
   return (
     <header className="wrap" style={{ padding: "64px 24px 56px" }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appSchema).replace(/</g, "\\u003c") }} />
       <div className="hero-grid">
         <div className="rise">
           <Chip>Free AI readiness check</Chip>
