@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata = {
   ...(process.env.VERCEL_ENV === "preview" ? { robots: { index: false, follow: false } } : {}),
   title: "Free AI Agent Readiness Check | Agenticaso",
-  description: "Check how AI agents can find and understand your website. Get a free technical report with fixes.",
+  description: "Run a free AI readiness scan of your website. Check crawler access, page structure and purchase paths. Get a score and suggested fixes without signing in.",
 };
 
 export default function RootLayout({ children }) {

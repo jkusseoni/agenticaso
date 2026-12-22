@@ -250,20 +250,20 @@ function Hero({ url, setUrl, run, inputRef }) {
     <header className="wrap" style={{ padding: "64px 24px 56px" }}>
       <div className="hero-grid">
         <div className="rise">
-          <Chip>The next level after AEO</Chip>
+          <Chip>Free AI readiness check</Chip>
           <h1 className="h1" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 50, lineHeight: 1.03, letterSpacing: -1.5, margin: "20px 0 16px" }}>
             Can AI agents read<br />
             <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>your store?</span>
           </h1>
           <p style={{ fontSize: 16.5, color: C.muted, lineHeight: 1.55, maxWidth: 460, marginBottom: 22 }}>
-            Enter your store URL to check crawler access, product details, reviews and checkout signals. See what we found and what to fix first.
+            Enter a public website or store URL. Get a score out of 100, see what the scan found and find out what to fix first.
           </p>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", maxWidth: 470, marginBottom: 12 }}>
-            <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} placeholder="yourstore.com" aria-label="Your store URL"
+          <form aria-label="Free website scan" onSubmit={(event) => { event.preventDefault(); run(); }} style={{ display: "flex", gap: 10, flexWrap: "wrap", maxWidth: 470, marginBottom: 12 }}>
+            <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} required title="Enter a website address, such as example.com" pattern=".*\S.*" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="example.com" aria-label="Your store URL" aria-describedby="scan-info"
               style={{ flex: "1 1 210px", minWidth: 0, padding: "13px 16px", borderRadius: 12, border: `1.5px solid ${C.border}`, fontSize: 15, fontFamily: BODY, background: "#fff", color: C.ink }} />
-            <button className="btn" onClick={run} style={{ ...btn(true), whiteSpace: "nowrap", padding: "13px 20px" }}>Run agent check</button>
-          </div>
-          <div style={{ fontSize: 12.5, color: C.muted }}>Free technical report · No login required</div>
+            <button type="submit" className="btn" style={{ ...btn(true), whiteSpace: "nowrap", padding: "13px 20px" }}>Run free scan</button>
+          </form>
+          <div id="scan-info" style={{ fontSize: 12.5, color: C.muted }}>No login or email required. Get your technical report on this page.</div>
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 7 }}>
               Agenticaso is now available in ChatGPT
