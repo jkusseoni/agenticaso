@@ -1,3 +1,4 @@
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { getPrisma, isDatabaseConfigured, assertDb } from "@/lib/db";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
@@ -17,7 +18,7 @@ function pricingPayload() {
       label: formatPlanPriceLabel(),
       currency: PRICING.currency,
       amountCents: PRICING.proMonthlyCents,
-      purchasable: true,
+      purchasable: NEW_SUBSCRIPTIONS_OPEN,
     },
     agency: {
       purchasable: false,
