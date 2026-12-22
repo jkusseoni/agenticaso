@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import React, { useCallback, useEffect, useState } from "react";
 import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { C, DISPLAY, BODY, formatDate } from "@/lib/dashboard/theme";
@@ -178,7 +179,8 @@ function BillingAccount({ isSignedIn, authLoaded, userLoaded }) {
               </div>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 18 }}>
-                {!billing?.isPaid && (
+                {!billing?.isPaid && !NEW_SUBSCRIPTIONS_OPEN && <span>New Pro subscriptions are paused.</span>}
+                {NEW_SUBSCRIPTIONS_OPEN && !billing?.isPaid && (
                   <button type="button" disabled={busy} onClick={upgrade} style={btn()}>
                     Upgrade to Pro
                   </button>

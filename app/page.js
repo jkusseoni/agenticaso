@@ -1,4 +1,5 @@
 'use client';
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import { topFixes } from "@/lib/scan/top-fixes.js";
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
@@ -72,13 +73,13 @@ const STATS = [
 const PILLARS = [
   { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "Agent crawlers can reach you and your product feed is live — so agents can see you at all." },
   { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "Structured data, schema and llms.txt let agents read your prices, stock and specs instead of guessing." },
-  { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "Clear reviews, specs and authority make an agent choose you over the store it was also considering." },
+  { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "We look for reviews, specifications and other comparison signals. We do not test actual AI recommendations." },
   { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
 ];
 const STEPS = [
-  { n: "01", t: "Audit", d: "The free check measures technical readiness. A separate Pro visibility check asks AI providers the buyer questions you choose and saves that result." },
+  { n: "01", t: "Audit", d: "Enter a public website URL to get a technical readiness score and a list of issues. No payment is required." },
   { n: "02", t: "Optimize", d: "Review evidence-backed suggestions for feeds, schema, llms.txt, and comparison copy. Nothing is applied to your site automatically." },
-  { n: "03", t: "Track", d: "Save a weekly or monthly monitoring schedule and run it when you choose. Automatic runs happen only when the server scheduler is configured." },
+  { n: "03", t: "Track", d: "Request your report by email, then run another free check after you make changes." },
 ];
 const SCAN_STEPS = [
   "Checking whether the site can be fetched…",
@@ -387,7 +388,7 @@ function Report({ report, reset }) {
 
       <SaveTechnicalReport report={report} />
 
-      <AIVisibility report={report} />
+      {NEW_SUBSCRIPTIONS_OPEN && <AIVisibility report={report} />}
 
       <div style={{ marginBottom: 18 }}><EmailCapture source="report" report={report} /></div>
       <div style={{ marginBottom: 18 }}><ReportEmailRequest report={report} /></div>
@@ -430,7 +431,7 @@ function SaveTechnicalReport({ report }) {
       } else if (res.status === 402 || data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "capacity");
         setState("capacity");
-        setMessage(data.message || "You've used your website allowance. Upgrade to add more.");
+        setMessage(data.message || "You've used your website allowance. You can still check a site without saving it.");
       } else if (res.status === 503) {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
         setState("unavailable");

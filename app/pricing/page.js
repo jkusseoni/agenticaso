@@ -1,5 +1,6 @@
 // app/pricing/page.js  (route: /pricing)
 "use client";
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import React, { useEffect, useState } from "react";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -34,6 +35,24 @@ const FAQS = [
 
 export default function PricingPage() {
   const { isSignedIn, isLoaded, user } = useUser();
+  if (!NEW_SUBSCRIPTIONS_OPEN) {
+    return (
+      <div style={{ background: C.paper, color: C.ink, fontFamily: BODY, minHeight: "100vh" }}>
+        <main style={{ maxWidth: 540, margin: "auto", padding: "64px 20px" }}>
+          <Link href="/" style={{ color: C.violetDeep, fontWeight: 700 }}>← Agenticaso</Link>
+          <h1 style={{ fontFamily: DISPLAY, fontSize: 36 }}>Free technical readiness report</h1>
+          <section style={{ background: C.card, padding: 24, borderRadius: 20, border: "1px solid " + C.border }}>
+            <strong style={{ fontSize: 26 }}>$0</strong> · No credit card required
+            <p style={{ lineHeight: 1.6 }}>Check crawler access, site structure and purchase paths. Get a score, evidence and recommended fixes. No sign-in needed to scan.</p>
+            <Link href="/" style={{ ...primaryBtn(), display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Run a free check →</Link>
+          </section>
+          <p style={{ color: C.muted, lineHeight: 1.6 }}>New Pro subscriptions and AI visibility checks are paused. The free report checks technical signals only.</p>
+          <Link href="/billing" style={{ color: C.violetDeep }}>Manage an existing subscription</Link>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
   return <AccountPricing key={user?.id || "guest"} isSignedIn={isSignedIn} isLoaded={isLoaded} />;
 }
 

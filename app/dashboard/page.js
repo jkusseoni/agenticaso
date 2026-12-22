@@ -708,7 +708,7 @@ function AccountDashboard({ userId, isSignedIn, authLoaded, userLoaded }) {
               </div>
               {!view.gates?.extendedQuestions && (
                 <div style={{ marginTop: 10, fontSize: 13, color: C.muted }}>
-                  Free shows 2 questions. <a href="/pricing" style={{ color: C.violetDeep, fontWeight: 600 }}>Upgrade for the full set →</a>
+                  Free shows 2 questions. <a href="/pricing" style={{ color: C.violetDeep, fontWeight: 600 }}>View plan details →</a>
                 </div>
               )}
             </section>

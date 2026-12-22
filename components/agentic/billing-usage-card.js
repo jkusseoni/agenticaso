@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import React from "react";
 import { C, DISPLAY, BODY } from "@/lib/dashboard/theme";
 
@@ -82,7 +83,7 @@ export function BillingUsageCard({ billing, upgradeHint }) {
         <UsageRow label="Monitoring" used={usage.monitoring?.used} limit={usage.monitoring?.limit} />
       </div>
 
-      {upgradeHint && !billing.isPaid && (
+      {NEW_SUBSCRIPTIONS_OPEN && upgradeHint && !billing.isPaid && (
         <div style={{ marginTop: 8, fontSize: 13.5, color: C.ink, lineHeight: 1.45 }}>
           {upgradeHint}
           {" "}

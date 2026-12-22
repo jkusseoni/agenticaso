@@ -1,6 +1,6 @@
 export const metadata = {
-  title: "Free and Pro Pricing | Agenticaso",
-  description: "Compare the free technical readiness report with Pro AI visibility checks.",
+  title: "Free Technical Report | Agenticaso",
+  description: "Check your website for free. New Pro subscriptions are paused.",
 };
 
 export default function PricingLayout({ children }) {
