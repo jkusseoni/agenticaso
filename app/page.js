@@ -2,7 +2,7 @@
 import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import { topFixes } from "@/lib/scan/top-fixes.js";
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
-import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
+import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
 import {
   resolveVisibilityResponse,
@@ -233,9 +233,7 @@ function Nav({ onCTA }) {
               <SignInButton mode="modal">
                 <button type="button" style={linkBtn}>Login</button>
               </SignInButton>
-              <SignUpButton mode="modal">
-                <button type="button" style={linkBtn}>Sign up</button>
-              </SignUpButton>
+              <a href="/sign-up" style={{ ...linkBtn, textDecoration: "none" }}>Sign up</a>
             </>
           )}
           <button className="btn" onClick={onCTA} style={btn(true)}>Free agent report</button>
