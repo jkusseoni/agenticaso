@@ -441,7 +441,8 @@ function SaveTechnicalReport({ report }) {
       } else if (res.status === 402 || data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "capacity");
         setState("capacity");
-        setMessage(data.message || "You've used your website allowance. You can still check a site without saving it.");
+        const limit = typeof data.message === "string" ? data.message.replace(/\s*Upgrade to add more\.$/, "").trim() : "";
+        setMessage((limit || "You've reached your website limit.") + " You can still scan this site without saving it.");
       } else if (res.status === 503) {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
         setState("unavailable");
@@ -480,7 +481,13 @@ function SaveTechnicalReport({ report }) {
           <button className="btn" type="button" style={{ ...btn(true) }}>Sign in to save this report</button>
         </SignInButton>
       )}
-      {message && <div style={{ marginTop: 10, fontSize: 13.5, color: state === "failed" ? C.coral : C.muted }}>{message}</div>}
+      {message && <div role="status" style={{ marginTop: 10, fontSize: 13.5, color: state === "failed" ? C.coral : C.muted }}>{message}</div>}
+      {isSignedIn && state === "capacity" && (
+        <a className="btn" href="/pricing#pro-heading" target="_blank" rel="noopener noreferrer"
+          style={{ ...btn(false), display: "inline-block", marginTop: 12, textDecoration: "none" }}>
+          View Pro Plan <span aria-hidden="true">↗</span>
+        </a>
+      )}
     </div>
   );
 }

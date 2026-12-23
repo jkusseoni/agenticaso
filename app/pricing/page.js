@@ -142,7 +142,7 @@ function AccountPricing({ isSignedIn, isLoaded }) {
       `}</style>
 
       <div className="pw" style={{ paddingTop: 60, paddingBottom: 70, textAlign: "center" }}>
-        <div className="rise" style={{ display: "inline-block", fontSize: 12.5, fontWeight: 600, color: C.violetDeep, background: "#ECEAFE", padding: "6px 13px", borderRadius: 999, marginBottom: 18 }}>
+        <div id="pro-heading" className="rise" style={{ display: "inline-block", fontSize: 12.5, fontWeight: 600, color: C.violetDeep, background: "#ECEAFE", padding: "6px 13px", borderRadius: 999, marginBottom: 18 }}>
           Agenticaso Pro
         </div>
         <h1 className="h1 rise" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 44, lineHeight: 1.05, letterSpacing: -1.3, marginBottom: 14 }}>
