@@ -13,6 +13,7 @@ import {
   startVisibilityAttempt,
   visibilityCustomerStatus,
 } from "@/lib/billing/visibility-attempt";
+import { SiteFooter } from "@/components/site-footer";
 import { track } from "@vercel/analytics";
 import { notifyChatgptPluginClick } from "@/lib/growth/homepage-click";
 import { markTechnicalRequest, renewTechnicalRequest, startTechnicalRequest } from "@/lib/technical-report/client-key";
@@ -59,10 +60,10 @@ function getReducedMotionServerSnapshot() {
 }
 
 const LADDER = [
-  { k: "SEO", d: "Rank in blue links", old: true },
-  { k: "GEO", d: "Get cited in AI answers", old: true },
-  { k: "AEO", d: "Be the answer", old: true },
-  { k: "ASO", d: "Be the purchase", old: false },
+  { k: "SEO", d: "Search visibility", old: true },
+  { k: "GEO", d: "Citations in AI answers", old: true },
+  { k: "AEO", d: "Answer visibility", old: true },
+  { k: "ASO", d: "Technical readiness", old: false },
 ];
 const STATS = [
   { n: "Found", l: "Check whether AI crawlers can discover your store" },
@@ -71,15 +72,15 @@ const STATS = [
   { n: "Bought", l: "Review purchase-path and checkout-readiness signals" },
 ];
 const PILLARS = [
-  { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "Agent crawlers can reach you and your product feed is live — so agents can see you at all." },
-  { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "Structured data, schema and llms.txt let agents read your prices, stock and specs instead of guessing." },
-  { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "We look for reviews, specifications and other comparison signals. We do not test actual AI recommendations." },
-  { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
+  { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "We check robots.txt, sitemap format and public discovery signals. Actual indexing can vary." },
+  { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "We look for page descriptions and structured data that explain your software or products." },
+  { key: "recommend", i: "⭐", t: "Recommended", q: "What comparison signals are visible?", d: "We look for reviews, specifications and other comparison signals. We do not test actual AI recommendations." },
+  { key: "transact", i: "🛒", t: "Bought", q: "Are signup or checkout paths visible?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
 ];
 const STEPS = [
   { n: "01", t: "Audit", d: "Enter a public website URL to get a technical readiness score and a list of issues. No payment is required." },
   { n: "02", t: "Optimize", d: "Review evidence-backed suggestions for feeds, schema, llms.txt, and comparison copy. Nothing is applied to your site automatically." },
-  { n: "03", t: "Track", d: "Request your report by email, then run another free check after you make changes." },
+  { n: "03", t: "Recheck", d: "Request your report by email, then run another free check after you make changes." },
 ];
 const SCAN_STEPS = [
   "Checking whether the site can be fetched…",
@@ -315,21 +316,21 @@ function AgentActionCard() {
   useEffect(() => { const t = setTimeout(() => setBought(true), 1400); return () => clearTimeout(t); }, []);
   return (
     <div className="rise" style={{ background: C.dark, borderRadius: 22, padding: 24, color: "#EDEDF6", boxShadow: "0 30px 70px -40px rgba(58,42,192,.8)", animation: "rise .6s ease both, glow 3.5s ease-in-out infinite 1s" }}>
-      <div style={{ fontSize: 11, letterSpacing: 1, color: "#8A8AB0", fontFamily: "ui-monospace, monospace", marginBottom: 14 }}>SHOPPER → AI AGENT</div>
-      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>&quot;Find me the best cold-brew maker under ₹2000 and order it.&quot;</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "#8A8AB0", fontFamily: "ui-monospace, monospace", marginBottom: 14 }}>SAMPLE TECHNICAL REPORT</div>
+      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>Can crawlers find the pages on this store?</div>
       <div style={{ background: "#1B1A38", borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.5, marginBottom: 16 }}>
-        Sample only. A store can expose specs and a checkout path. That is not a measured recommendation or a completed purchase.
+        The sitemap URL returned a web page instead of XML. Publish a valid sitemap and link to it from robots.txt.
         <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
           <span style={{ display: "inline-flex", width: 20, height: 20, borderRadius: 6, background: bought ? C.teal : "#2C2B4E", alignItems: "center", justifyContent: "center", transition: "background .4s" }}>
             {bought && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" strokeDasharray="24" style={{ animation: "check .5s ease both" }} /></svg>}
           </span>
-          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Checkout signal found — not a completed purchase" : "Checking checkout signals…"}</span>
+          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Issue found: sitemap format" : "Checking sitemap format…"}</span>
         </div>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["ILLUSTRATIVE EXAMPLE", "NOT A LIVE AGENT TEST", "NO REVENUE CLAIM"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
+        {["FOUND", "SITEMAP.XML", "MEDIUM PRIORITY"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
       </div>
-      <div style={{ fontSize: 10, color: "#6A6A92", fontFamily: "ui-monospace, monospace", marginTop: 14 }}>AGENT ACTION CARD · SAMPLE</div>
+      <div style={{ fontSize: 10, color: "#6A6A92", fontFamily: "ui-monospace, monospace", marginTop: 14 }}>EXAMPLE ONLY · NO LIVE SCAN</div>
     </div>
   );
 }
@@ -496,14 +497,14 @@ function Ladder() {
   return (
     <section className="wrap" style={{ padding: "22px 24px 18px" }}>
       <div style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 16, textAlign: "center" }}>SEARCH KEEPS EVOLVING. MOST BRANDS ARE STILL STUCK AT STEP 3.</div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 16, textAlign: "center" }}>WHAT DOES EACH CHECK LOOK FOR?</div>
         <div className="ladder">
           {LADDER.map((s, i) => (
             <React.Fragment key={s.k}>
               <div style={{ flex: 1, minWidth: 130, borderRadius: 14, padding: "16px 14px", textAlign: "center", background: s.old ? "#F3F3FA" : `linear-gradient(135deg,${C.violet},${C.violetDeep})`, border: s.old ? `1px solid ${C.border}` : "none", color: s.old ? C.ink : "#fff" }}>
                 <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.5 }}>{s.k}</div>
                 <div style={{ fontSize: 12.5, marginTop: 4, color: s.old ? C.muted : "rgba(255,255,255,.85)" }}>{s.d}</div>
-                {!s.old && <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 8, letterSpacing: 0.5 }}>← YOU ARE HERE</div>}
+                {!s.old && <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 8, letterSpacing: 0.5 }}>FREE SCAN</div>}
               </div>
               {i < LADDER.length - 1 && <div style={{ display: "flex", alignItems: "center", color: C.muted, fontSize: 18 }}>→</div>}
             </React.Fragment>
@@ -530,7 +531,7 @@ function Stats() {
 function Pillars() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
-      <SectionHead eyebrow="THE 4 THINGS AGENTS CARE ABOUT" title="Found → Understood → Recommended → Bought" sub="An agent must clear all four before it buys from you. We score each and close the gaps." />
+      <SectionHead eyebrow="FOUR AREAS IN YOUR REPORT" title="Found → Understood → Recommended → Bought" sub="Each score reflects signals on sampled pages. The scan cannot predict a recommendation or a sale." />
       <div className="pill-grid">
         {PILLARS.map((p, i) => (
           <div key={p.t} className="rise" style={{ animationDelay: `${i * 70}ms`, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
@@ -546,7 +547,7 @@ function Pillars() {
 function Steps() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
-      <SectionHead eyebrow="HOW AGENTICASO WORKS" title="Audit. Optimize. Track." sub="One system to win the agent — and keep winning it." />
+      <SectionHead eyebrow="HOW AGENTICASO WORKS" title="Scan, review and recheck" sub="You decide which changes to make on your site." />
       <div className="step-grid">
         {STEPS.map((s) => (
           <div key={s.n} style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 24 }}>
@@ -573,7 +574,7 @@ function FinalCTA({ onCTA }) {
   return (
     <section className="wrap" style={{ padding: "34px 24px 56px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.violet},${C.violetDeep})`, borderRadius: 24, padding: "46px 40px", textAlign: "center", color: "#fff" }}>
-        <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>See what agents say about your store</h2>
+        <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>Check your website’s technical readiness</h2>
         <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, observed readiness signals, and prioritized fixes.</p>
         <button className="btn" onClick={onCTA} style={{ ...btn(false), background: "#fff", color: C.violetDeep, border: "none" }}>Run your free report</button>
         <div style={{ maxWidth: 460, margin: "20px auto 0" }}><EmailCapture source="landing" report={null} /></div>
@@ -582,14 +583,7 @@ function FinalCTA({ onCTA }) {
   );
 }
 function Footer() {
-  return (
-    <footer style={{ borderTop: `1px solid ${C.border}`, background: "#fff" }}>
-      <div className="wrap" style={{ padding: "26px 24px", display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "space-between", alignItems: "center" }}>
-        <Logo />
-        <div style={{ fontSize: 12, color: C.muted, maxWidth: 560, lineHeight: 1.5 }}>Agenticaso · ASO = Agentic Search Optimization. Automated checks indicate technical readiness; scores do not guarantee AI recommendations or completed purchases.</div>
-      </div>
-    </footer>
-  );
+  return <SiteFooter extra={<span style={{ color: C.muted, fontSize: 13 }}>Agenticaso · Website readiness reports</span>} />;
 }
 
 function safeSiteToken(value) {
