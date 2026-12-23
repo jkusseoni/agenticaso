@@ -58,13 +58,8 @@ export function ProviderCard({ provider, locked }) {
     );
   }
 
-  const status = provider.failed
-    ? "Provider failed — others still counted"
-    : provider.partialFailure
-      ? "Partial failures on some questions"
-      : provider.unavailable
-        ? "No tests in this audit"
-        : `${provider.tests || 0} tests`;
+  const total = provider.tests + provider.failedCount;
+  const status = provider.unavailable ? "No tests" : `${provider.tests}/${total} answered`;
 
   return (
     <div style={card()}>
@@ -72,6 +67,12 @@ export function ProviderCard({ provider, locked }) {
         <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 17 }}>{provider.label}</div>
         <div style={{ fontSize: 12, color: provider.failed ? C.coral : C.muted }}>{status}</div>
       </div>
+      {provider.failedCount > 0 && (
+        <div style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
+          {provider.failedCount} failed{provider.transientCount > 0 ? ` (${provider.transientCount} timed out or unavailable)` : ""}.
+          {provider.failed ? " No visibility measurement." : " Only successful answers count."}
+        </div>
+      )}
       <Row label="Share" value={provider.mentionShare} delta={provider.delta?.mentionShare} />
       <Row label="Recommended" value={provider.recommendationShare} delta={provider.delta?.recommendationShare} />
       <Row label="Top 3" value={provider.top3Share} delta={provider.delta?.top3Share} />

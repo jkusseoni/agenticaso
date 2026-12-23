@@ -1,8 +1,11 @@
 'use client';
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
+import { topFixes } from "@/lib/scan/top-fixes.js";
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
-import { SignInButton, SignUpButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
+import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { billingRequestKey, deriveBillingView, ownedRunView, parseBillingStatus } from "@/lib/billing/client-view.js";
 import {
+  resolveVisibilityResponse,
   classifyVisibilityResponse,
   classifyVisibilityTransportFailure,
   finishVisibilityAttempt,
@@ -10,6 +13,7 @@ import {
   startVisibilityAttempt,
   visibilityCustomerStatus,
 } from "@/lib/billing/visibility-attempt";
+import { SiteFooter } from "@/components/site-footer";
 import { track } from "@vercel/analytics";
 import { notifyChatgptPluginClick } from "@/lib/growth/homepage-click";
 import { markTechnicalRequest, renewTechnicalRequest, startTechnicalRequest } from "@/lib/technical-report/client-key";
@@ -56,10 +60,10 @@ function getReducedMotionServerSnapshot() {
 }
 
 const LADDER = [
-  { k: "SEO", d: "Rank in blue links", old: true },
-  { k: "GEO", d: "Get cited in AI answers", old: true },
-  { k: "AEO", d: "Be the answer", old: true },
-  { k: "ASO", d: "Be the purchase", old: false },
+  { k: "SEO", d: "Search visibility", old: true },
+  { k: "GEO", d: "Citations in AI answers", old: true },
+  { k: "AEO", d: "Answer visibility", old: true },
+  { k: "ASO", d: "Technical readiness", old: false },
 ];
 const STATS = [
   { n: "Found", l: "Check whether AI crawlers can discover your store" },
@@ -68,15 +72,15 @@ const STATS = [
   { n: "Bought", l: "Review purchase-path and checkout-readiness signals" },
 ];
 const PILLARS = [
-  { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "Agent crawlers can reach you and your product feed is live — so agents can see you at all." },
-  { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "Structured data, schema and llms.txt let agents read your prices, stock and specs instead of guessing." },
-  { key: "recommend", i: "⭐", t: "Recommended", q: "Will an agent pick you over a rival?", d: "Clear reviews, specs and authority make an agent choose you over the store it was also considering." },
-  { key: "transact", i: "🛒", t: "Bought", q: "Can an agent actually check out?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
+  { key: "discover", i: "🔍", t: "Found", q: "Can agents crawl & index you?", d: "We check robots.txt, sitemap format and public discovery signals. Actual indexing can vary." },
+  { key: "understand", i: "🧩", t: "Understood", q: "Do agents understand your products?", d: "We look for page descriptions and structured data that explain your software or products." },
+  { key: "recommend", i: "⭐", t: "Recommended", q: "What comparison signals are visible?", d: "We look for reviews, specifications and other comparison signals. We do not test actual AI recommendations." },
+  { key: "transact", i: "🛒", t: "Bought", q: "Are signup or checkout paths visible?", d: "Checkout-readiness signals are inspected. A signal is not proof that an agent completed a purchase." },
 ];
 const STEPS = [
-  { n: "01", t: "Audit", d: "The free check measures technical readiness. A separate Pro visibility check asks AI providers the buyer questions you choose and saves that result." },
+  { n: "01", t: "Audit", d: "Enter a public website URL to get a technical readiness score and a list of issues. No payment is required." },
   { n: "02", t: "Optimize", d: "Review evidence-backed suggestions for feeds, schema, llms.txt, and comparison copy. Nothing is applied to your site automatically." },
-  { n: "03", t: "Track", d: "Save a weekly or monthly monitoring schedule and run it when you choose. Automatic runs happen only when the server scheduler is configured." },
+  { n: "03", t: "Recheck", d: "Request your report by email, then run another free check after you make changes." },
 ];
 const SCAN_STEPS = [
   "Checking whether the site can be fetched…",
@@ -86,12 +90,7 @@ const SCAN_STEPS = [
 ];
 
 function scoreColor(s){return s>=70?C.teal:s>=45?C.amber:C.coral;}
-function fixLine(key){return{
-  discover:"Allow AI agent crawlers (GPTBot, ClaudeBot, PerplexityBot) and publish a product feed so agents can see your catalog.",
-  understand:"Add Product & Offer schema and an llms.txt so agents read your prices, stock and specs instead of guessing.",
-  recommend:"Surface reviews and comparison-ready specs so an agent confidently picks you over rivals.",
-  transact:"Checkout-readiness signals show whether a purchase path is exposed. They do not show that an agent completed a purchase.",
-}[key];}
+
 
 function readReturnedSite() {
   const token = new URLSearchParams(window.location.search).get("url") || "";
@@ -169,6 +168,7 @@ export default function Agenticaso() {
           .pill-grid,.rep-pill{grid-template-columns:1fr 1fr}
           .step-grid{grid-template-columns:1fr}
           .ladder{flex-wrap:wrap}
+          nav .wrap{flex-wrap:wrap;height:auto!important;min-height:66px;justify-content:center!important;gap:8px;padding-block:8px}
           .nav-links{display:none!important}
           .h1{font-size:38px!important}
           .score-row{grid-template-columns:1fr!important;text-align:center}
@@ -225,15 +225,16 @@ function Nav({ onCTA }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           {isSignedIn ? (
-            <UserButton />
+            <>
+              <a href="/dashboard" style={linkBtn}>Dashboard</a>
+              <UserButton />
+            </>
           ) : (
             <>
               <SignInButton mode="modal">
                 <button type="button" style={linkBtn}>Login</button>
               </SignInButton>
-              <SignUpButton mode="modal">
-                <button type="button" style={linkBtn}>Sign up</button>
-              </SignUpButton>
+              <a href="/sign-up" style={{ ...linkBtn, textDecoration: "none" }}>Sign up</a>
             </>
           )}
           <button className="btn" onClick={onCTA} style={btn(true)}>Free agent report</button>
@@ -243,25 +244,37 @@ function Nav({ onCTA }) {
   );
 }
 
+const appSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Agenticaso",
+  url: "https://agenticaso.com/",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web browser",
+  description: "Check a public website for AI crawler access, structured data and purchase paths. Get a free technical readiness report.",
+  publisher: { "@type": "Organization", name: "Agenticaso", url: "https://agenticaso.com/" },
+};
+
 function Hero({ url, setUrl, run, inputRef }) {
   return (
     <header className="wrap" style={{ padding: "64px 24px 56px" }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appSchema).replace(/</g, "\\u003c") }} />
       <div className="hero-grid">
         <div className="rise">
-          <Chip>The next level after AEO</Chip>
+          <Chip>Free AI readiness check</Chip>
           <h1 className="h1" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 50, lineHeight: 1.03, letterSpacing: -1.5, margin: "20px 0 16px" }}>
-            Everyone optimizes to be the answer.<br />
-            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>We make you the purchase.</span>
+            Can AI agents read<br />
+            <span style={{ background: `linear-gradient(115deg,${C.violet},${C.teal})`, WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>your store?</span>
           </h1>
           <p style={{ fontSize: 16.5, color: C.muted, lineHeight: 1.55, maxWidth: 460, marginBottom: 22 }}>
-            Your customers now shop through AI agents. Agenticaso makes sure those agents find you, recommend you over rivals, and can actually complete the sale.
+            Enter a public website or store URL. Get a score out of 100, see what the scan found and find out what to fix first.
           </p>
-          <div style={{ display: "flex", gap: 10, maxWidth: 470, marginBottom: 12 }}>
-            <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} placeholder="yourstore.com" aria-label="Your store URL"
-              style={{ flex: 1, padding: "13px 16px", borderRadius: 12, border: `1.5px solid ${C.border}`, fontSize: 15, fontFamily: BODY, background: "#fff", color: C.ink }} />
-            <button className="btn" onClick={run} style={{ ...btn(true), whiteSpace: "nowrap", padding: "13px 20px" }}>Run agent check</button>
-          </div>
-          <div style={{ fontSize: 12.5, color: C.muted }}>Free · checks 4 things agents care about · ~15 seconds</div>
+          <form aria-label="Free website scan" onSubmit={(event) => { event.preventDefault(); run(); }} style={{ display: "flex", gap: 10, flexWrap: "wrap", maxWidth: 470, marginBottom: 12 }}>
+            <input ref={inputRef} value={url} onChange={(e) => setUrl(e.target.value)} required title="Enter a website address, such as example.com" pattern=".*\S.*" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="example.com" aria-label="Your store URL" aria-describedby="scan-info"
+              style={{ flex: "1 1 210px", minWidth: 0, padding: "13px 16px", borderRadius: 12, border: `1.5px solid ${C.border}`, fontSize: 15, fontFamily: BODY, background: "#fff", color: C.ink }} />
+            <button type="submit" className="btn" style={{ ...btn(true), whiteSpace: "nowrap", padding: "13px 20px" }}>Run free scan</button>
+          </form>
+          <div id="scan-info" style={{ fontSize: 12.5, color: C.muted }}>No login or email required. Get your technical report on this page.</div>
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: 12.5, color: C.muted, marginBottom: 7 }}>
               Agenticaso is now available in ChatGPT
@@ -303,21 +316,21 @@ function AgentActionCard() {
   useEffect(() => { const t = setTimeout(() => setBought(true), 1400); return () => clearTimeout(t); }, []);
   return (
     <div className="rise" style={{ background: C.dark, borderRadius: 22, padding: 24, color: "#EDEDF6", boxShadow: "0 30px 70px -40px rgba(58,42,192,.8)", animation: "rise .6s ease both, glow 3.5s ease-in-out infinite 1s" }}>
-      <div style={{ fontSize: 11, letterSpacing: 1, color: "#8A8AB0", fontFamily: "ui-monospace, monospace", marginBottom: 14 }}>SHOPPER → AI AGENT</div>
-      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>&quot;Find me the best cold-brew maker under ₹2000 and order it.&quot;</div>
+      <div style={{ fontSize: 11, letterSpacing: 1, color: "#8A8AB0", fontFamily: "ui-monospace, monospace", marginBottom: 14 }}>SAMPLE TECHNICAL REPORT</div>
+      <div style={{ fontSize: 15.5, fontWeight: 600, marginBottom: 16, lineHeight: 1.4 }}>Can crawlers find the pages on this store?</div>
       <div style={{ background: "#1B1A38", borderRadius: 14, padding: 16, fontSize: 14, lineHeight: 1.5, marginBottom: 16 }}>
-        Sample only. A store can expose specs and a checkout path. That is not a measured recommendation or a completed purchase.
+        The sitemap URL returned a web page instead of XML. Publish a valid sitemap and link to it from robots.txt.
         <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
           <span style={{ display: "inline-flex", width: 20, height: 20, borderRadius: 6, background: bought ? C.teal : "#2C2B4E", alignItems: "center", justifyContent: "center", transition: "background .4s" }}>
             {bought && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" strokeDasharray="24" style={{ animation: "check .5s ease both" }} /></svg>}
           </span>
-          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Checkout signal found — not a completed purchase" : "Checking checkout signals…"}</span>
+          <span style={{ color: bought ? C.teal : "#8A8AB0" }}>{bought ? "Issue found: sitemap format" : "Checking sitemap format…"}</span>
         </div>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {["ILLUSTRATIVE EXAMPLE", "NOT A LIVE AGENT TEST", "NO REVENUE CLAIM"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
+        {["FOUND", "SITEMAP.XML", "MEDIUM PRIORITY"].map((t) => <span key={t} style={{ fontSize: 10.5, fontFamily: "ui-monospace, monospace", color: "#B9B9DD", border: "1px solid #33325A", borderRadius: 7, padding: "5px 9px" }}>{t}</span>)}
       </div>
-      <div style={{ fontSize: 10, color: "#6A6A92", fontFamily: "ui-monospace, monospace", marginTop: 14 }}>AGENT ACTION CARD · SAMPLE</div>
+      <div style={{ fontSize: 10, color: "#6A6A92", fontFamily: "ui-monospace, monospace", marginTop: 14 }}>EXAMPLE ONLY · NO LIVE SCAN</div>
     </div>
   );
 }
@@ -340,6 +353,7 @@ function Scanning({ step, clean }) {
 
 function Report({ report, reset }) {
   const { total, findings, verdict, clean, evidence, issues = [] } = report;
+  const fixes = topFixes(issues);
   return (
     <section className="wrap rise" style={{ padding: "40px 24px 20px" }}>
       <div className="score-row" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "center", background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24, marginBottom: 20 }}>
@@ -374,18 +388,18 @@ function Report({ report, reset }) {
       </div>
       <div style={{ background: `linear-gradient(135deg,${C.violetDeep},${C.violet})`, borderRadius: 20, padding: 26, color: "#fff", marginBottom: 18 }}>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.4, marginBottom: 14 }}>Your top fixes</div>
-        {findings.filter((f) => !f.ok).slice(0, 3).map((f, i) => (
-          <div key={f.key} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
-            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{fixLine(f.key)}</span>
+        {fixes.map((issue, i) => (
+          <div key={issue.id} style={{ display: "flex", gap: 12, padding: "11px 0", borderTop: i ? "1px solid rgba(255,255,255,.15)" : "none" }}>
+            <span style={{ fontFamily: DISPLAY, fontWeight: 800, opacity: 0.5 }}>{i + 1}</span><span style={{ fontSize: 14.5, lineHeight: 1.4 }}>{issue.fix}</span>
           </div>
         ))}
-        {findings.every((f) => f.ok) && <div style={{ fontSize: 14.5 }}>You&apos;re agent-ready. Keep your feed and reviews fresh to stay ahead.</div>}
+        {fixes.length === 0 && <div style={{ fontSize: 14.5 }}>No specific fixes were identified in the pages checked.</div>}
         <button className="btn" style={{ marginTop: 18, padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, fontSize: 14.5, color: C.violetDeep, background: "#fff" }} onClick={() => window.location.assign("/dashboard")}>Review detailed fixes in dashboard →</button>
       </div>
 
       <SaveTechnicalReport report={report} />
 
-      <AIVisibility report={report} />
+      {NEW_SUBSCRIPTIONS_OPEN && <AIVisibility report={report} />}
 
       <div style={{ marginBottom: 18 }}><EmailCapture source="report" report={report} /></div>
       <div style={{ marginBottom: 18 }}><ReportEmailRequest report={report} /></div>
@@ -428,7 +442,8 @@ function SaveTechnicalReport({ report }) {
       } else if (res.status === 402 || data.upgrade || data.code === "ENTITLEMENT_REQUIRED") {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "capacity");
         setState("capacity");
-        setMessage(data.message || "You've used your website allowance. Upgrade to add more.");
+        const limit = typeof data.message === "string" ? data.message.replace(/\s*Upgrade to add more\.$/, "").trim() : "";
+        setMessage((limit || "You've reached your website limit.") + " You can still scan this site without saving it.");
       } else if (res.status === 503) {
         markTechnicalRequest(window.sessionStorage, userId, sourceUrl, "unavailable");
         setState("unavailable");
@@ -467,7 +482,13 @@ function SaveTechnicalReport({ report }) {
           <button className="btn" type="button" style={{ ...btn(true) }}>Sign in to save this report</button>
         </SignInButton>
       )}
-      {message && <div style={{ marginTop: 10, fontSize: 13.5, color: state === "failed" ? C.coral : C.muted }}>{message}</div>}
+      {message && <div role="status" style={{ marginTop: 10, fontSize: 13.5, color: state === "failed" ? C.coral : C.muted }}>{message}</div>}
+      {isSignedIn && state === "capacity" && (
+        <a className="btn" href="/pricing#pro-heading" target="_blank" rel="noopener noreferrer"
+          style={{ ...btn(false), display: "inline-block", marginTop: 12, textDecoration: "none" }}>
+          View Pro Plan <span aria-hidden="true">↗</span>
+        </a>
+      )}
     </div>
   );
 }
@@ -476,14 +497,14 @@ function Ladder() {
   return (
     <section className="wrap" style={{ padding: "22px 24px 18px" }}>
       <div style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 20, padding: 24 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 16, textAlign: "center" }}>SEARCH KEEPS EVOLVING. MOST BRANDS ARE STILL STUCK AT STEP 3.</div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: C.muted, letterSpacing: 0.4, marginBottom: 16, textAlign: "center" }}>WHAT DOES EACH CHECK LOOK FOR?</div>
         <div className="ladder">
           {LADDER.map((s, i) => (
             <React.Fragment key={s.k}>
               <div style={{ flex: 1, minWidth: 130, borderRadius: 14, padding: "16px 14px", textAlign: "center", background: s.old ? "#F3F3FA" : `linear-gradient(135deg,${C.violet},${C.violetDeep})`, border: s.old ? `1px solid ${C.border}` : "none", color: s.old ? C.ink : "#fff" }}>
                 <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 22, letterSpacing: -0.5 }}>{s.k}</div>
                 <div style={{ fontSize: 12.5, marginTop: 4, color: s.old ? C.muted : "rgba(255,255,255,.85)" }}>{s.d}</div>
-                {!s.old && <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 8, letterSpacing: 0.5 }}>← YOU ARE HERE</div>}
+                {!s.old && <div style={{ fontSize: 10.5, fontWeight: 700, marginTop: 8, letterSpacing: 0.5 }}>FREE SCAN</div>}
               </div>
               {i < LADDER.length - 1 && <div style={{ display: "flex", alignItems: "center", color: C.muted, fontSize: 18 }}>→</div>}
             </React.Fragment>
@@ -510,7 +531,7 @@ function Stats() {
 function Pillars() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
-      <SectionHead eyebrow="THE 4 THINGS AGENTS CARE ABOUT" title="Found → Understood → Recommended → Bought" sub="An agent must clear all four before it buys from you. We score each and close the gaps." />
+      <SectionHead eyebrow="FOUR AREAS IN YOUR REPORT" title="Found → Understood → Recommended → Bought" sub="Each score reflects signals on sampled pages. The scan cannot predict a recommendation or a sale." />
       <div className="pill-grid">
         {PILLARS.map((p, i) => (
           <div key={p.t} className="rise" style={{ animationDelay: `${i * 70}ms`, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
@@ -526,7 +547,7 @@ function Pillars() {
 function Steps() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
-      <SectionHead eyebrow="HOW AGENTICASO WORKS" title="Audit. Optimize. Track." sub="One system to win the agent — and keep winning it." />
+      <SectionHead eyebrow="HOW AGENTICASO WORKS" title="Scan, review and recheck" sub="You decide which changes to make on your site." />
       <div className="step-grid">
         {STEPS.map((s) => (
           <div key={s.n} style={{ background: "#fff", border: `1px solid ${C.border}`, borderRadius: 16, padding: 24 }}>
@@ -543,8 +564,8 @@ function Proof() {
   return (
     <section className="wrap" style={{ padding: "42px 24px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.dark},#211F45)`, borderRadius: 24, padding: "42px 40px", color: "#fff", textAlign: "center" }}>
-        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>&quot;Start with a store scan. See the signals AI shopping agents can read, and prioritize what to improve next.&quot;</div>
-        <div style={{ fontSize: 13, color: "#B9B9DD" }}>Product workflow preview — not a customer testimonial</div>
+        <div style={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 25, lineHeight: 1.4, maxWidth: 720, margin: "0 auto 18px", letterSpacing: -0.4 }}>What does the free report measure?</div>
+        <div style={{ fontSize: 13, color: "#B9B9DD" }}>The score covers public pages and technical signals. It cannot predict AI recommendations or confirm a completed purchase.</div>
       </div>
     </section>
   );
@@ -553,7 +574,7 @@ function FinalCTA({ onCTA }) {
   return (
     <section className="wrap" style={{ padding: "34px 24px 56px" }}>
       <div style={{ background: `linear-gradient(135deg,${C.violet},${C.violetDeep})`, borderRadius: 24, padding: "46px 40px", textAlign: "center", color: "#fff" }}>
-        <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>See what agents say about your store</h2>
+        <h2 style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 32, letterSpacing: -0.8, marginBottom: 12 }}>Check your website’s technical readiness</h2>
         <p style={{ fontSize: 16, color: "rgba(255,255,255,.85)", maxWidth: 470, margin: "0 auto 24px", lineHeight: 1.5 }}>Free agent-readiness report in minutes — your score, observed readiness signals, and prioritized fixes.</p>
         <button className="btn" onClick={onCTA} style={{ ...btn(false), background: "#fff", color: C.violetDeep, border: "none" }}>Run your free report</button>
         <div style={{ maxWidth: 460, margin: "20px auto 0" }}><EmailCapture source="landing" report={null} /></div>
@@ -562,14 +583,7 @@ function FinalCTA({ onCTA }) {
   );
 }
 function Footer() {
-  return (
-    <footer style={{ borderTop: `1px solid ${C.border}`, background: "#fff" }}>
-      <div className="wrap" style={{ padding: "26px 24px", display: "flex", flexWrap: "wrap", gap: 14, justifyContent: "space-between", alignItems: "center" }}>
-        <Logo />
-        <div style={{ fontSize: 12, color: C.muted, maxWidth: 560, lineHeight: 1.5 }}>Agenticaso · ASO = Agentic Search Optimization. Automated checks indicate technical readiness; scores do not guarantee AI recommendations or completed purchases.</div>
-      </div>
-    </footer>
-  );
+  return <SiteFooter extra={<span style={{ color: C.muted, fontSize: 13 }}>Agenticaso · Website readiness reports</span>} />;
 }
 
 function safeSiteToken(value) {
@@ -654,12 +668,11 @@ function AIVisibility({ report }) {
     setTick(0);
     let settled = false;
     try {
-      const res = await fetch("/api/visibility/v2", {
+      const { res, body: d } = await resolveVisibilityResponse(() => fetch("/api/visibility/v2", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: inputs.url, idempotencyKey: started.attemptKey }),
-      });
-      const d = await res.json().catch(() => ({}));
+      }), { url: inputs.url, idempotencyKey: started.attemptKey });
       const outcome = classifyVisibilityResponse({
         status: res.status,
         ambiguousBefore: started.ambiguous === true,
@@ -748,6 +761,9 @@ function AIVisibility({ report }) {
   }
 
   const d = data || {};
+  if (d.persistence?.saved && d.usage?.billingStatus === "confirmed" && !d.intelligence) {
+    return <div style={shell}>AI visibility audit saved. <a href="/dashboard">View saved report →</a></div>;
+  }
   const share = d.intelligence?.shareOfVoice?.overall || d.intelligence?.shareOfVoice || {};
   const mention = share.mentionShare;
   const recommended = share.recommendationShare;
@@ -822,7 +838,7 @@ function ReportEmailRequest({ report }) {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      setState(res.ok && data.ok ? "done" : "error");
+      setState(res.ok && data.ok ? "done" : res.status === 429 ? "limited" : res.status === 422 ? "invalid" : "error");
     } catch {
       setState("error");
     }
@@ -842,7 +858,9 @@ function ReportEmailRequest({ report }) {
         <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for the technical report" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Email me this technical report"}</button>
       </div>
-      {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t send the verification link. Check the email and retry.</div>}
+      {state === "limited" && <div role="alert">Too many requests. Please wait an hour before trying again.</div>}
+      {state === "invalid" && <div role="alert">Check your email address and website URL.</div>}
+      {state === "error" && <div role="alert" style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Email delivery is unavailable. Your report is still on this page.</div>}
     </div>
   );
 }
@@ -865,15 +883,15 @@ function EmailCapture({ source, report }) {
   if (state === "done") {
     return (
       <div style={{ background: "#EAFBF4", border: "1px solid #CFF3E6", borderRadius: 16, padding: 20, textAlign: "center", color: "#0FB88E", fontWeight: 600 }}>
-        ✓ Thanks — your contact request was received. Your scan results are available on this page.
+        Thanks, we received your contact request.
       </div>
     );
   }
   return (
     <div style={{ background: "#fff", border: "1px solid #E7E8F3", borderRadius: 16, padding: 20 }}>
-      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>📧 Request a follow-up about your scan</div>
+      <div style={{ fontFamily: "'Bricolage Grotesque',sans-serif", fontWeight: 700, fontSize: 17, marginBottom: 10 }}>{report ? "Request a follow-up about your scan" : "Contact the Agenticaso team"}</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder="you@email.com" aria-label="Email for a follow-up" style={{ flex: 1, minWidth: 200, padding: "12px 14px", borderRadius: 11, border: "1.5px solid #E7E8F3", fontSize: 15 }} />
         <button onClick={submit} disabled={state === "saving"} style={{ padding: "12px 20px", borderRadius: 11, border: "none", cursor: "pointer", fontWeight: 600, color: "#fff", background: "linear-gradient(135deg,#5A47F5,#3A2AC0)" }}>{state === "saving" ? "…" : "Send it"}</button>
       </div>
       {state === "error" && <div style={{ color: "#FF6A5A", fontSize: 13, marginTop: 8 }}>Couldn&apos;t save — check the email and retry.</div>}

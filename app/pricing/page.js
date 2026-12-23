@@ -1,5 +1,6 @@
 // app/pricing/page.js  (route: /pricing)
 "use client";
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import React, { useEffect, useState } from "react";
 import { SignInButton, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -18,7 +19,7 @@ const BODY = "'Inter', system-ui, sans-serif";
 
 const FEATURES = [
   "Multi-AI visibility — ChatGPT, Perplexity & Gemini",
-  "Up to 50 buyer questions per audit",
+  "Up to 5 automatically generated buyer questions per audit, subject to provider limits",
   "Monitoring for 3 websites. A saved weekly or monthly schedule runs automatically only after the scheduler is activated",
   "Advanced competitors + diagnosis & fixes",
   "Unlimited audit history + exports",
@@ -33,10 +34,38 @@ const FAQS = [
 ];
 
 export default function PricingPage() {
-  const { isSignedIn } = useUser();
+  const { isSignedIn, isLoaded, user } = useUser();
+  if (!NEW_SUBSCRIPTIONS_OPEN) {
+    return (
+      <div style={{ background: C.paper, color: C.ink, fontFamily: BODY, minHeight: "100vh" }}>
+        <main style={{ maxWidth: 540, margin: "auto", padding: "64px 20px" }}>
+          <Link href="/" style={{ color: C.violetDeep, fontWeight: 700 }}>← Agenticaso</Link>
+          <h1 style={{ fontFamily: DISPLAY, fontSize: 36 }}>Free technical readiness report</h1>
+          <section style={{ background: C.card, padding: 24, borderRadius: 20, border: "1px solid " + C.border }}>
+            <strong style={{ fontSize: 26 }}>$0</strong> · No credit card required
+            <p style={{ lineHeight: 1.6 }}>Check crawler access, site structure and purchase paths. Get a score, evidence and recommended fixes. No sign-in needed to scan. Sign in to save reports for one website on the Free plan.</p>
+            <Link href="/" style={{ ...primaryBtn(), display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Run a free check →</Link>
+          </section>
+          <section aria-labelledby="pro-heading" style={{ marginTop: 24, marginBottom: 20, padding: 24, background: C.card, border: "1px solid " + C.border, borderRadius: 20 }}>
+            <h2 id="pro-heading" style={{ fontFamily: DISPLAY, margin: "0 0 8px" }}>Agenticaso Pro</h2>
+            <p style={{ margin: 0, color: C.violetDeep, fontWeight: 700 }}>Planned price · {DEFAULT_PRO_PRICE_LABEL} USD</p>
+            <p style={{ lineHeight: 1.6 }}>New Pro subscriptions and AI visibility checks are paused. The free report checks technical signals only.</p>
+            <p style={{ lineHeight: 1.6 }}>The planned Pro feature would send sample buyer questions to AI providers and show which brands appear in their responses. Results do not guarantee recommendations or sales.</p>
+            <p style={{ color: C.muted, lineHeight: 1.6 }}>When available, Pro renews monthly until canceled. See our <Link href="/refund-cancellation" style={{ color: C.violetDeep }}>refund and cancellation policy</Link>.</p>
+          </section>
+          <Link href="/billing" style={{ color: C.violetDeep }}>Manage an existing subscription</Link>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+  return <AccountPricing key={user?.id || "guest"} isSignedIn={isSignedIn} isLoaded={isLoaded} />;
+}
+
+function AccountPricing({ isSignedIn, isLoaded }) {
   const [openFaq, setOpenFaq] = useState(0);
   const [priceLabel, setPriceLabel] = useState(DEFAULT_PRO_PRICE_LABEL);
-  const [billingPaid, setBillingPaid] = useState(false);
+  const [billingPaid, setBillingPaid] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isPaid = billingPaid === true;
@@ -45,13 +74,14 @@ export default function PricingPage() {
     if (!isSignedIn) return;
     let cancelled = false;
     fetch("/api/billing/status")
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((d) => {
         if (cancelled) return;
-        if (d.billing) setBillingPaid(Boolean(d.billing.isPaid));
+        if (typeof d.billing?.isPaid !== "boolean") throw new Error();
+        setBillingPaid(d.billing.isPaid);
         if (d.pricing?.pro?.label) setPriceLabel(d.pricing.pro.label);
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setError("Cannot confirm your subscription. Please reload and try again."); });
     loadPaddle().catch(() => {});
     return () => {
       cancelled = true;
@@ -59,6 +89,7 @@ export default function PricingPage() {
   }, [isSignedIn]);
 
   const startCheckout = async () => {
+    if (!isSignedIn || billingPaid !== false || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -111,14 +142,14 @@ export default function PricingPage() {
       `}</style>
 
       <div className="pw" style={{ paddingTop: 60, paddingBottom: 70, textAlign: "center" }}>
-        <div className="rise" style={{ display: "inline-block", fontSize: 12.5, fontWeight: 600, color: C.violetDeep, background: "#ECEAFE", padding: "6px 13px", borderRadius: 999, marginBottom: 18 }}>
+        <div id="pro-heading" className="rise" style={{ display: "inline-block", fontSize: 12.5, fontWeight: 600, color: C.violetDeep, background: "#ECEAFE", padding: "6px 13px", borderRadius: 999, marginBottom: 18 }}>
           Agenticaso Pro
         </div>
         <h1 className="h1 rise" style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 44, lineHeight: 1.05, letterSpacing: -1.3, marginBottom: 14 }}>
           See if AI actually<br />recommends your store.
         </h1>
         <p className="rise" style={{ fontSize: 17, color: C.muted, lineHeight: 1.55, maxWidth: 520, margin: "0 auto 40px" }}>
-          Free includes limited AI checks. <b>Pro</b> unlocks 50 buyer questions, monitoring, diagnosis, and exports.
+          Start with a free technical scan. <b>Pro</b> adds AI visibility audits, monitoring, diagnosis and exports.
         </p>
 
         <div className="plan" style={{ maxWidth: 460, margin: "0 auto", background: C.card, border: `1px solid ${C.border}`, borderRadius: 22, padding: 32, textAlign: "left" }}>
@@ -138,7 +169,10 @@ export default function PricingPage() {
             ))}
           </div>
 
-          {!isSignedIn ? (
+          {!isLoaded || (isSignedIn && billingPaid === null) ? (
+            error ? <button type="button" onClick={() => window.location.reload()}>Retry</button>
+              : <p role="status">Checking subscription…</p>
+          ) : !isSignedIn ? (
             <SignInButton mode="modal">
               <button className="btn" style={primaryBtn()}>Sign in to upgrade →</button>
             </SignInButton>

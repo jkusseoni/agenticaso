@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       description="This is a plain-language summary for Agenticaso users. It is not legal advice."
     >
       <LegalSection title="Who we are">
-        Agenticaso provides AI visibility audits and related dashboards for websites you choose to analyze.
+        Agenticaso scans public websites and provides technical reports. Signed-in users can save reports in their dashboard.
       </LegalSection>
       <LegalSection title="Account information">
         When you sign in (via Clerk), we process identifiers such as your user id and email address to authenticate you and associate workspaces, websites, and audits with your account.
@@ -28,14 +28,14 @@ export default function PrivacyPage() {
         Audit outputs (scores, provider results summaries, diagnoses, alerts, usage counters) are stored so you can view history and trends. Optional raw AI answers may be retained depending on server configuration (STORE_RAW_ANSWERS).
       </LegalSection>
       <LegalSection title="AI provider processing">
-        To run audits we send buyer questions and limited brand/site context to third-party AI providers (for example OpenAI/ChatGPT, Perplexity, and Google Gemini, via our configured gateways). Those providers process prompts according to their own terms and privacy policies. Do not submit secrets or personal data you do not want processed by AI providers.
+        The free technical scan does not run an AI visibility audit. AI visibility checks are paused. When enabled, those audits send buyer questions and limited brand/site context to third-party AI providers (for example OpenAI/ChatGPT, Perplexity, and Google Gemini, via our configured gateways). Those providers process prompts according to their own terms and privacy policies. Do not submit secrets or personal data you do not want processed by AI providers.
       </LegalSection>
       <LegalSection title="Payments">
-        Paid plans are processed by Paddle. Where applicable, Paddle acts as the Merchant of Record. We store subscription identifiers and status needed for entitlements (for example plan, status, and period dates). We do not store full card numbers on Agenticaso servers. Card and other payment details are handled by Paddle under Paddle&apos;s policies. Cancellation and refund handling is described in our{" "}
+        New Pro subscriptions are paused. We store subscription identifiers and status needed for entitlements (for example plan, status, and period dates). We do not store full card numbers on Agenticaso servers. For paid transactions, the payment provider handles payment details under its own policies. Cancellation and refund handling is described in our{" "}
         <Link href="/refund-cancellation" style={{ color: C.violetDeep }}>Refund and Cancellation Policy</Link>.
       </LegalSection>
       <LegalSection title="Cookies and analytics">
-        We use authentication/session cookies required to keep you signed in (Clerk). We do not currently operate a separate product analytics suite on the app. If analytics are added later, this page will be updated.
+        We use authentication/session cookies required to keep you signed in (Clerk). We use Vercel Analytics to measure page views and events such as clicks on the ChatGPT link.
       </LegalSection>
       <LegalSection title="Data retention">
         Account, website, audit, and billing entitlement records are retained while your account is active and as needed for product history, security, and billing disputes. After downgrade we retain historical audits and website data; Pro features are limited going forward rather than deleting history by default. Cancelling a subscription does not automatically erase historical account data.

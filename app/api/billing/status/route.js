@@ -1,3 +1,4 @@
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { getPrisma, isDatabaseConfigured, assertDb } from "@/lib/db";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
@@ -5,9 +6,9 @@ import {
   cancelPaddleSubscription,
   formatPlanPriceLabel,
   PRICING,
-  PLAN_IDS,
-  withWorkspaceWriteLock,
 } from "@/lib/billing";
+
+import { recordScheduledCancellation } from "@/lib/billing/subscription";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ function pricingPayload() {
       label: formatPlanPriceLabel(),
       currency: PRICING.currency,
       amountCents: PRICING.proMonthlyCents,
-      purchasable: true,
+      purchasable: NEW_SUBSCRIPTIONS_OPEN,
     },
     agency: {
       purchasable: false,
@@ -36,14 +37,9 @@ export async function GET() {
     const gate = await requireClerkUser({ withBilling: true });
     if (!gate.ok) return gate.response;
 
+    if (!gate.billing) return Response.json({ error: "Billing status unavailable. Please retry." }, { status: 503 });
     return Response.json({
-      billing: gate.billing || {
-        plan: gate.entitlements?.planId || PLAN_IDS.FREE,
-        planName: gate.entitlements?.planName || "Free",
-        status: gate.entitlements?.status || "none",
-        isPaid: gate.isPaid === true,
-        usage: gate.usage,
-      },
+      billing: gate.billing,
       pricing: pricingPayload(),
     });
   } catch (e) {
@@ -82,12 +78,17 @@ export async function POST(req) {
       return Response.json({ error: "No active Paddle subscription to cancel." }, { status: 422 });
     }
 
+    if (sub.cancelAtPeriodEnd) {
+      return Response.json({ ok: true, message: "Cancellation is already scheduled.", cancelAtPeriodEnd: true });
+    }
     await cancelPaddleSubscription(sub.providerSubscriptionId, { effectiveFrom: "next_billing_period" });
-
-    await withWorkspaceWriteLock(db, gate.workspace.id, (tx) => tx.subscription.update({
-      where: { workspaceId: gate.workspace.id },
-      data: { cancelAtPeriodEnd: true },
-    }));
+    const recorded = await recordScheduledCancellation(db, gate.workspace.id, sub);
+    if (!recorded) {
+      return Response.json({
+        ok: true,
+        message: "Paddle accepted your request. Subscription details changed. Check the refreshed status.",
+      }, { status: 202 });
+    }
 
     return Response.json({
       ok: true,

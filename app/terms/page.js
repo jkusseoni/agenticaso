@@ -6,7 +6,7 @@ import { C } from "@/lib/dashboard/theme";
 export const metadata = {
   title: "Terms of Service | Agenticaso",
   description:
-    "Terms of Service for Agenticaso, an Indian SaaS product for AI visibility audits and Pro subscriptions.",
+    "Terms of Service for Agenticaso, a website readiness scanner.",
   robots: { index: true, follow: true },
 };
 
@@ -17,7 +17,7 @@ export default function TermsPage() {
       description="These terms govern use of Agenticaso. They are not a substitute for professional legal counsel."
     >
       <LegalSection title="The service">
-        Agenticaso provides tools to estimate how AI assistants may mention or recommend brands/websites based on buyer-style questions. Results are informational estimates, not guarantees of ranking, traffic, sales, or AI behavior.
+        Agenticaso is self-service software that checks selected public pages, crawler rules, sitemaps and structured data. The free report includes scores and suggested fixes. You decide which changes to make. The scan does not place orders, run advertising campaigns or guarantee recommendations, rankings or sales.
       </LegalSection>
       <LegalSection title="Accounts">
         You must provide accurate account information and keep credentials secure. You are responsible for activity under your account. Do not attempt to bypass entitlements, rate limits, or ownership checks.
@@ -29,11 +29,11 @@ export default function TermsPage() {
         Diagnoses and suggested fixes are generated from audit signals and may be incomplete or incorrect. Always review before publishing. Agenticaso does not claim SOC 2, ISO, HIPAA, or similar certifications unless separately documented in writing.
       </LegalSection>
       <LegalSection title="Plans and billing">
-        Free and paid entitlements are enforced server-side. The canonical paid plan is <strong>Agenticaso Pro</strong> at {DEFAULT_PRO_PRICE_LABEL} unless you are shown a different amount at checkout. Pro is a recurring monthly SaaS subscription. Signing in or verifying an email does not unlock Pro — paid access requires a verified successful payment. Cancelled subscriptions may retain Pro access until the end of an already-paid period when applicable; after expiry, Free limits apply while historical data is retained. Refunds and cancellations are described in our{" "}
+        Free and paid entitlements are enforced server-side. New Pro subscriptions and AI visibility checks are paused. The planned monthly price for <strong>Agenticaso Pro</strong> is {DEFAULT_PRO_PRICE_LABEL} USD. The following billing terms apply only to paid subscriptions. Signing in or verifying an email does not unlock Pro — paid access requires a verified successful payment. Cancelled subscriptions may retain Pro access until the end of an already-paid period when applicable; after expiry, Free limits apply while historical data is retained. Refunds and cancellations are described in our{" "}
         <Link href="/refund-cancellation" style={{ color: C.violetDeep }}>Refund and Cancellation Policy</Link>.
       </LegalSection>
       <LegalSection title="Payments">
-        Payments for Agenticaso Pro are processed by Paddle. Where applicable, Paddle acts as the Merchant of Record: Paddle handles checkout, invoices, sales taxes where they apply, and the payment itself. Agenticaso does not collect or store full card numbers. Payment details are handled by Paddle under Paddle&apos;s terms and privacy policy.
+        The free scan requires no payment. No checkout is available for new subscriptions. For any paid transaction, the receipt identifies the payment provider. Agenticaso does not collect or store full card numbers.
       </LegalSection>
       <LegalSection title="Acceptable use">
         Do not abuse the APIs, scrape the product, reverse engineer in violation of law, interfere with other customers, or use the service to harm others. We may suspend accounts that threaten security or fair use.

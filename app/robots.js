@@ -1,5 +1,9 @@
+import { PUBLIC_ORIGIN } from "../lib/site/public-config.js";
+
 export default function robots() {
-  const base = (process.env.NEXT_PUBLIC_SITE_URL || "https://agenticaso.com").replace(/\/$/, "");
+  if (process.env.VERCEL_ENV === "preview") {
+    return { rules: { userAgent: "*", disallow: "/" } };
+  }
   return {
     rules: [
       {
@@ -15,6 +19,6 @@ export default function robots() {
         allow: "/",
       },
     ],
-    sitemap: `${base}/sitemap.xml`,
+    sitemap: `${PUBLIC_ORIGIN}/sitemap.xml`,
   };
 }
