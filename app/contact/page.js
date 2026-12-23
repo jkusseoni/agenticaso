@@ -20,7 +20,7 @@ export default function ContactPage() {
       description="Public contact details for Agenticaso. No login is required to read this page."
     >
       <LegalSection title={SITE_NAME}>
-        {SITE_TAGLINE} We help brands measure whether assistants such as ChatGPT, Perplexity, and Gemini mention or recommend their websites, and we offer Agenticaso Pro as a monthly subscription for higher limits, monitoring, and related features.
+        {SITE_TAGLINE} Get a free report on crawler access, structured data and links to signup or checkout. New Pro subscriptions are paused.
       </LegalSection>
 
       <LegalSection title="Support">

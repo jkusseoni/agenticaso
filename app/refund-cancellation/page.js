@@ -17,10 +17,10 @@ export default function RefundCancellationPage() {
       description="This policy applies to Agenticaso Pro, a monthly software subscription. It is not legal advice and does not create rights beyond applicable law."
     >
       <LegalSection title="The product">
-        Agenticaso is a SaaS product for AI visibility audits (Agentic Search Optimization). Paid access is sold as <strong>Agenticaso Pro</strong> at {DEFAULT_PRO_PRICE_LABEL} unless a different amount is shown at checkout.
+        The website readiness scan is free. New Pro subscriptions are paused. The planned price for <strong>Agenticaso Pro</strong> is {DEFAULT_PRO_PRICE_LABEL} USD per month. The provisions below apply only to paid subscriptions.
       </LegalSection>
       <LegalSection title="Who processes payment">
-        Payments are processed by Paddle. Where applicable, Paddle acts as the Merchant of Record. Agenticaso does not collect or store full card numbers. Checkout, invoices, and payment-method data are handled by Paddle.
+        There is no charge for a free report. For a paid transaction, refer to the provider named on your receipt. Agenticaso does not collect or store full card numbers.
       </LegalSection>
 
       <LegalSection title="Billing frequency">
@@ -50,12 +50,12 @@ export default function RefundCancellationPage() {
       </LegalSection>
 
       <LegalSection title="Failed or duplicate payments">
-        If a charge fails, Pro access follows the verified subscription state (for example past_due or expired) and we do not treat a failed charge as a completed purchase. If you are charged twice in error for the same period, contact us with the payment or subscription identifiers shown on your Paddle receipt. Confirmed duplicate charges may be corrected or refunded for the duplicate amount through Paddle. Timing depends on Paddle and your bank; we do not guarantee a specific posting date.
+        If a charge fails, Pro access follows the verified subscription state (for example past_due or expired) and we do not treat a failed charge as a completed purchase. If you are charged twice in error for the same period, contact us with the payment or subscription identifiers shown on your receipt. Confirmed duplicate charges may be corrected or refunded for the duplicate amount through the payment provider. Timing depends on the payment provider and your bank; we do not guarantee a specific posting date.
       </LegalSection>
 
       <LegalSection title="How to request a refund">
         Send a refund request through our{" "}
-        <Link href="/contact" style={{ color: C.violetDeep }}>Contact</Link> page. Include your account email and, if available, the Paddle transaction or subscription id from your receipt. We will review the request against this policy and applicable law. If a refund is approved, Paddle processes it to the original payment method. Agenticaso does not charge or credit cards directly. We do not guarantee when the credit will appear on your statement.
+        <Link href="/contact" style={{ color: C.violetDeep }}>Contact</Link> page. Include your account email and, if available, the transaction or subscription id from your receipt. We will review the request against this policy and applicable law. If a refund is approved, the payment provider processes it to the original payment method. Agenticaso does not charge or credit cards directly. We do not guarantee when the credit will appear on your statement.
       </LegalSection>
 
       <LegalSection title="Chargebacks">

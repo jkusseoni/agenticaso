@@ -43,14 +43,14 @@ export default function PricingPage() {
           <h1 style={{ fontFamily: DISPLAY, fontSize: 36 }}>Free technical readiness report</h1>
           <section style={{ background: C.card, padding: 24, borderRadius: 20, border: "1px solid " + C.border }}>
             <strong style={{ fontSize: 26 }}>$0</strong> · No credit card required
-            <p style={{ lineHeight: 1.6 }}>Check crawler access, site structure and purchase paths. Get a score, evidence and recommended fixes. No sign-in needed to scan.</p>
+            <p style={{ lineHeight: 1.6 }}>Check crawler access, site structure and purchase paths. Get a score, evidence and recommended fixes. No sign-in needed to scan. Sign in to save reports for one website on the Free plan.</p>
             <Link href="/" style={{ ...primaryBtn(), display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Run a free check →</Link>
           </section>
           <section aria-labelledby="pro-heading" style={{ marginTop: 24, marginBottom: 20, padding: 24, background: C.card, border: "1px solid " + C.border, borderRadius: 20 }}>
             <h2 id="pro-heading" style={{ fontFamily: DISPLAY, margin: "0 0 8px" }}>Agenticaso Pro</h2>
             <p style={{ margin: 0, color: C.violetDeep, fontWeight: 700 }}>Planned price · {DEFAULT_PRO_PRICE_LABEL} USD</p>
             <p style={{ lineHeight: 1.6 }}>New Pro subscriptions and AI visibility checks are paused. The free report checks technical signals only.</p>
-            <p style={{ lineHeight: 1.6 }}>Pro audits ask AI assistants buyer questions and save the results so you can compare brand mentions over time. Results do not guarantee recommendations or sales.</p>
+            <p style={{ lineHeight: 1.6 }}>The planned Pro feature would send sample buyer questions to AI providers and show which brands appear in their responses. Results do not guarantee recommendations or sales.</p>
             <p style={{ color: C.muted, lineHeight: 1.6 }}>When available, Pro renews monthly until canceled. See our <Link href="/refund-cancellation" style={{ color: C.violetDeep }}>refund and cancellation policy</Link>.</p>
           </section>
           <Link href="/billing" style={{ color: C.violetDeep }}>Manage an existing subscription</Link>
