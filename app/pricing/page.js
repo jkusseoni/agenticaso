@@ -44,7 +44,7 @@ export default function PricingPage() {
           <section style={{ background: C.card, padding: 24, borderRadius: 20, border: "1px solid " + C.border }}>
             <strong style={{ fontSize: 26 }}>$0</strong> · No credit card required
             <p style={{ lineHeight: 1.6 }}>Check crawler access, site structure and purchase paths. Get a score, evidence and recommended fixes. No sign-in needed to scan. Sign in to save reports for one website on the Free plan.</p>
-            <Link href="/" style={{ ...primaryBtn(), display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Run a free check →</Link>
+            <Link href="/" style={{ ...primaryBtn(), display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }} onClick={() => track("pricing_free_scan_clicked")}>Run a free check →</Link>
           </section>
           <section aria-labelledby="pro-heading" style={{ marginTop: 24, marginBottom: 20, padding: 24, background: C.card, border: "1px solid " + C.border, borderRadius: 20 }}>
             <h2 id="pro-heading" style={{ fontFamily: DISPLAY, margin: "0 0 8px" }}>Agenticaso Pro</h2>
@@ -52,6 +52,13 @@ export default function PricingPage() {
             <p style={{ lineHeight: 1.6 }}>New Pro subscriptions and AI visibility checks are paused. The free report checks technical signals only.</p>
             <p style={{ lineHeight: 1.6 }}>The planned Pro feature would send sample buyer questions to AI providers and show which brands appear in their responses. Results do not guarantee recommendations or sales.</p>
             <p style={{ color: C.muted, lineHeight: 1.6 }}>When available, Pro renews monthly until canceled. See our <Link href="/refund-cancellation" style={{ color: C.violetDeep }}>refund and cancellation policy</Link>.</p>
+            <h3 style={{ marginBottom: 8 }}>Want to know when Pro opens?</h3>
+            <p style={{ color: C.muted, lineHeight: 1.6 }}>Send an email to support@agenticaso.com to request one launch update. This won’t start a subscription.</p>
+            <a href="mailto:support@agenticaso.com?subject=Agenticaso%20Pro%20waitlist&amp;body=Please%20email%20me%20once%20when%20Agenticaso%20Pro%20opens."
+              onClick={() => track("pro_waitlist_email_clicked")}
+              style={{ display: "inline-block", padding: "12px 16px", color: C.violetDeep, border: "1px solid currentColor", borderRadius: 11, fontWeight: 700, textDecoration: "none" }}>
+              Request a launch email →
+            </a>
           </section>
           <Link href="/billing" style={{ color: C.violetDeep }}>Manage an existing subscription</Link>
         </main>
