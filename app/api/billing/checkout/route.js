@@ -1,3 +1,4 @@
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import { rejectUntrustedSessionMutation } from "@/lib/api/session-mutation";
 import { cookies } from "next/headers";
 import { requireClerkUser, mapDbError } from "@/lib/db/auth-gate";
@@ -19,6 +20,12 @@ export const runtime = "nodejs";
  * Activation happens only after a verified Paddle webhook (paid subscription).
  */
 export async function POST(req) {
+  if (!NEW_SUBSCRIPTIONS_OPEN) {
+    return Response.json(
+      { code: "CHECKOUT_PAUSED", error: "New Pro subscriptions are paused. Free technical reports are available." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   try {
     const rejected = await rejectUntrustedSessionMutation(req);
     if (rejected) return rejected;
@@ -45,6 +52,10 @@ export async function POST(req) {
         message: "You already have an active Pro subscription.",
         billing: gate.billing,
       });
+    }
+
+    if (!gate.billing) {
+      return Response.json({ error: "Cannot confirm subscription. Please retry." }, { status: 503 });
     }
 
     if (!getPaddleProPriceId()) {

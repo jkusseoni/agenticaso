@@ -53,6 +53,25 @@ export async function reserveReportEmailLead(db, fields) {
   });
 }
 
+async function expireUnsent(db, id) {
+  try {
+    await db.reportEmailLead.updateMany({
+      where: { id, status: "pending", verifiedAt: null, reportSentAt: null },
+      data: { status: "expired" },
+    });
+  } catch {
+    console.error("Unable to expire unsent report request");
+  }
+}
+
+function deliveryReason(error) {
+  const message = String(error?.message || "");
+  if (/domain.*not verified|verify.*domain/i.test(message)) return "unverified_domain";
+  if (/testing emails|testing.*own email/i.test(message)) return "test_recipient_restriction";
+  if (/from.*invalid|invalid.*from/i.test(message)) return "invalid_sender";
+  return error?.name === "validation_error" ? "validation_error" : "provider_failure";
+}
+
 export async function POST(req) {
   const rejected = await rejectUntrustedSessionMutation(req);
   if (rejected) return rejected;
@@ -129,10 +148,8 @@ export async function POST(req) {
         `If you did not request this report, ignore this email.`,
     });
     if (error) {
-      console.error("Verification email delivery failed:", redactLog(error?.name || "error"));
-      await db.reportEmailLead.delete({ where: { id: lead.id } }).catch((deleteError) => {
-        console.error("Unable to remove unsent report request:", redactLog(deleteError?.name || "error"));
-      });
+      console.error("Verification email delivery failed:", deliveryReason(error));
+      await expireUnsent(db, lead.id);
       return jsonError("Couldn't send verification email.", 502);
     }
 
@@ -140,7 +157,7 @@ export async function POST(req) {
   } catch (error) {
     console.error("Report email request failed:", redactLog(error?.name || "error"));
     if (lead && db) {
-      await db.reportEmailLead.delete({ where: { id: lead.id } }).catch(() => {});
+      await expireUnsent(db, lead.id);
     }
     return jsonError("Something went wrong. Please try again.", 500);
   }

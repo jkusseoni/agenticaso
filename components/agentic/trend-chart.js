@@ -59,18 +59,21 @@ function MiniLine({ label, color, values }) {
       const x = nums.length <= 1 ? w / 2 : (i / (nums.length - 1)) * w;
       const y = h - (v / max) * (h - 4) - 2;
       return `${x},${y}`;
-    })
-    .filter(Boolean)
-    .join(" ");
+    });
 
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 4 }}>
         <span style={{ color: C.muted }}>{label}</span>
-        <span style={{ fontWeight: 600, color }}>{known.length ? `${Math.round(known[known.length - 1])}` : "—"}</span>
+        <span style={{ fontWeight: 600, color }}>{nums.at(-1) != null ? `${Math.round(nums.at(-1))}` : "—"}</span>
       </div>
       <svg width="100%" viewBox={`0 0 ${w} ${h}`} style={{ maxWidth: 420, background: "#F7F7FC", borderRadius: 8 }}>
-        {coords && <polyline fill="none" stroke={color} strokeWidth="2.5" points={coords} />}
+        {coords.map((point, i) => point && (
+          <g key={i}>
+            {coords[i - 1] && <polyline fill="none" stroke={color} strokeWidth="2.5" points={`${coords[i - 1]} ${point}`} />}
+            <circle cx={point.split(",")[0]} cy={point.split(",")[1]} r="2" fill={color} />
+          </g>
+        ))}
       </svg>
     </div>
   );

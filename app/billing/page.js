@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_SUBSCRIPTIONS_OPEN } from "@/lib/billing/release.js";
 import React, { useCallback, useEffect, useState } from "react";
 import { SignInButton, UserButton, useAuth, useUser } from "@clerk/nextjs";
 import { C, DISPLAY, BODY, formatDate } from "@/lib/dashboard/theme";
@@ -10,7 +11,7 @@ import { openPaddleOverlay } from "@/components/billing/paddle-checkout";
 async function readBillingStatus(signal) {
   const res = await fetch("/api/billing/status", { signal });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Failed to load billing");
+  if (!res.ok || typeof data.billing?.isPaid !== "boolean") throw new Error(data.error || "Failed to load billing");
   return {
     billing: data.billing || null,
     pricing: data.pricing || null,
@@ -18,8 +19,12 @@ async function readBillingStatus(signal) {
 }
 
 export default function BillingPage() {
-  const { isSignedIn, isLoaded: authLoaded } = useAuth();
+  const { isSignedIn, isLoaded: authLoaded, userId } = useAuth();
   const { isLoaded: userLoaded } = useUser();
+  return <BillingAccount key={userId || "guest"} isSignedIn={isSignedIn} authLoaded={authLoaded} userLoaded={userLoaded} />;
+}
+
+function BillingAccount({ isSignedIn, authLoaded, userLoaded }) {
   const [billing, setBilling] = useState(null);
   const [pricing, setPricing] = useState(null);
   const [error, setError] = useState("");
@@ -54,6 +59,7 @@ export default function BillingPage() {
   }, [authLoaded, userLoaded, isSignedIn]);
 
   const upgrade = async () => {
+    if (billing?.isPaid !== false || busy) return;
     setBusy(true);
     setError("");
     setMsg("");
@@ -150,6 +156,9 @@ export default function BillingPage() {
           <SignInButton mode="modal">
             <button type="button" style={btn()}>Sign in to manage billing →</button>
           </SignInButton>
+        ) : !billing ? (
+          error ? <div role="alert">{error} <button type="button" onClick={() => window.location.reload()}>Retry</button></div>
+            : <p role="status">Checking subscription…</p>
         ) : (
           <div style={{ display: "grid", gap: 16 }}>
             <BillingUsageCard billing={billing} />
@@ -170,7 +179,8 @@ export default function BillingPage() {
               </div>
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 18 }}>
-                {!billing?.isPaid && (
+                {!billing?.isPaid && !NEW_SUBSCRIPTIONS_OPEN && <span>New Pro subscriptions are paused.</span>}
+                {NEW_SUBSCRIPTIONS_OPEN && !billing?.isPaid && (
                   <button type="button" disabled={busy} onClick={upgrade} style={btn()}>
                     Upgrade to Pro
                   </button>
