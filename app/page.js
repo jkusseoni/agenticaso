@@ -176,6 +176,11 @@ export default function Agenticaso() {
         @media (prefers-reduced-motion: reduce){ .rise{animation:none} }
       `}</style>
 
+      <link rel="canonical" href={appSchema.url} />
+      <meta property="og:url" content={appSchema.url} />
+      <meta property="og:type" content="website" />
+      <meta property="og:title" content="Free AI Agent Readiness Check | Agenticaso" />
+      <meta property="og:description" content="Check crawler access, structured data and website navigation. Get a score and practical fixes without signing in." />
       <Nav onCTA={focusInput} />
 
       {view === "landing" && (
@@ -186,6 +191,7 @@ export default function Agenticaso() {
           <Pillars />
           <Steps />
           <Proof />
+          <ScanQuestions />
           <FinalCTA onCTA={focusInput} />
         </>
       )}
@@ -570,6 +576,25 @@ function Proof() {
     </section>
   );
 }
+function ScanQuestions() {
+  const questions = [
+    ["Which URL should I scan?", "Start with your public homepage. For a store, use the storefront URL. For a SaaS product, use the page that explains your service. Leave out private links and sign-in tokens."],
+    ["What should I fix first?", "Start with the highest-severity finding and check its evidence. For example, if the scanner cannot verify your sitemap, open sitemap.xml and check that it returns XML instead of your homepage. Scan again after making changes."],
+    ["Does a high score mean AI assistants will recommend my site?", "The score measures technical signals on a sample of pages. The free scan does not ask AI assistants for recommendations, place orders or test payments."],
+  ];
+  return (
+    <section aria-labelledby="scan-questions" style={{ maxWidth: 760, margin: "0 auto", padding: "40px 24px" }}>
+      <h2 id="scan-questions" style={{ fontFamily: DISPLAY, fontSize: 28 }}>Using the free AI readiness scan</h2>
+      {questions.map(([question, answer]) => (
+        <details key={question} style={{ borderBottom: "1px solid " + C.border }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700, padding: "18px 0" }}>{question}</summary>
+          <p style={{ margin: "0 0 18px", color: C.muted, lineHeight: 1.65 }}>{answer}</p>
+        </details>
+      ))}
+    </section>
+  );
+}
+
 function FinalCTA({ onCTA }) {
   return (
     <section className="wrap" style={{ padding: "34px 24px 56px" }}>
